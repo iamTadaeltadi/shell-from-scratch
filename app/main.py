@@ -108,7 +108,10 @@ if HISTFILE:
 
 
 while True:
-    userInput = input("$ ")
+    try:
+        userInput = input("$ ")
+    except EOFError:
+        break
 
 
     envpaths = os.environ.get("PATH", "")
