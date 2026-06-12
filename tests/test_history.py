@@ -47,3 +47,8 @@ class HistoryEnvironmentTests(ShellProcessCase):
         self.write_file("hist.txt", "echo before\n")
         self.output("echo now > out.txt", "exit", env={"HISTFILE": self.path("hist.txt")})
         self.assertEqual(self.read_file("hist.txt"), "echo before\necho now > out.txt\nexit\n")
+
+    def test_missing_histfile_is_created_on_exit(self):
+        lines = self.lines("echo started", "exit", env={"HISTFILE": self.path("new.txt")})
+        self.assertEqual(lines, ["started"])
+        self.assertEqual(self.read_file("new.txt"), "echo started\nexit\n")

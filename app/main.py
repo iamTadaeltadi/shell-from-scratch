@@ -95,7 +95,7 @@ stack = defaultdict(list)
 history = []
 lastHistoryIndex = 0
 HISTFILE = os.environ.get("HISTFILE")
-if HISTFILE:
+if HISTFILE and os.path.isfile(HISTFILE):
     with open(HISTFILE, "r") as f:
         j =0
         for line in f:
