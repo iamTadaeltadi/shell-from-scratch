@@ -1,0 +1,85 @@
+from dataclasses import dataclass
+
+WORD = "word"
+
+BLANKS = " \t"
+SPECIAL = ""
+
+
+@dataclass(frozen=True)
+class Part:
+    text: str
+    quoted: bool = False
+    expand: bool = True
+
+
+@dataclass(frozen=True)
+class Token:
+    kind: str
+    text: str = ""
+    parts: tuple = ()
+    fd: int = None
+
+    @property
+    def plain(self):
+        if self.kind == WORD and len(self.parts) == 1 and not self.parts[0].quoted:
+            return self.parts[0].text
+        return None
+
+
+def merge(parts):
+    merged = []
+    for part in parts:
+        if merged and (merged[-1].quoted, merged[-1].expand) == (part.quoted, part.expand):
+            merged[-1] = Part(merged[-1].text + part.text, part.quoted, part.expand)
+        else:
+            merged.append(part)
+    return merged
+
+
+class Lexer:
+    def __init__(self, source):
+        self.source = source
+        self.position = 0
+
+    def tokenize(self):
+        tokens = []
+        while True:
+            token = self._next()
+            if token is None:
+                return tokens
+            tokens.append(token)
+
+    def _peek(self, offset=0):
+        index = self.position + offset
+        return self.source[index] if index < len(self.source) else ""
+
+    def _next(self):
+        while self._peek() and self._peek() in BLANKS:
+            self.position += 1
+        if not self._peek():
+            return None
+        return self._word()
+
+    def _ends_word(self, char):
+        return char in BLANKS
+
+    def _word(self):
+        parts = []
+        while self._peek() and not self._ends_word(self._peek()):
+            self._read_part(parts)
+        return Token(WORD, parts=tuple(merge(parts)))
+
+    def _read_part(self, parts):
+        start = self.position
+        while self._peek() and not self._ends_word(self._peek()) and self._peek() not in SPECIAL:
+            self.position += 1
+        parts.append(Part(self.source[start : self.position]))
+
+
+def tokenize(source):
+    return Lexer(source).tokenize()
+
+
+def words(source):
+    return ["".join(part.text for part in token.parts) for token in tokenize(source) if token.kind == WORD]
