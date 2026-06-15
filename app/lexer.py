@@ -1,9 +1,11 @@
 from dataclasses import dataclass
 
+from app.errors import IncompleteInput
+
 WORD = "word"
 
 BLANKS = " \t"
-SPECIAL = ""
+SPECIAL = "'"
 
 
 @dataclass(frozen=True)
@@ -71,10 +73,20 @@ class Lexer:
         return Token(WORD, parts=tuple(merge(parts)))
 
     def _read_part(self, parts):
+        if self._peek() == "'":
+            return parts.append(self._single_quoted())
         start = self.position
         while self._peek() and not self._ends_word(self._peek()) and self._peek() not in SPECIAL:
             self.position += 1
         parts.append(Part(self.source[start : self.position]))
+
+    def _single_quoted(self):
+        end = self.source.find("'", self.position + 1)
+        if end < 0:
+            raise IncompleteInput("unexpected end of input while looking for matching `''")
+        text = self.source[self.position + 1 : end]
+        self.position = end + 1
+        return Part(text, quoted=True, expand=False)
 
 
 def tokenize(source):
