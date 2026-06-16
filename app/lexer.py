@@ -5,7 +5,9 @@ from app.errors import IncompleteInput
 WORD = "word"
 
 BLANKS = " \t"
-SPECIAL = "'"
+SPECIAL = "'\""
+DOUBLE_QUOTE_ESCAPES = '"\\$`'
+
 
 
 @dataclass(frozen=True)
@@ -75,6 +77,8 @@ class Lexer:
     def _read_part(self, parts):
         if self._peek() == "'":
             return parts.append(self._single_quoted())
+        if self._peek() == '"':
+            return self._double_quoted(parts)
         start = self.position
         while self._peek() and not self._ends_word(self._peek()) and self._peek() not in SPECIAL:
             self.position += 1
@@ -87,6 +91,23 @@ class Lexer:
         text = self.source[self.position + 1 : end]
         self.position = end + 1
         return Part(text, quoted=True, expand=False)
+
+    def _double_quoted(self, parts):
+        self.position += 1
+        parts.append(Part("", quoted=True))
+        start = self.position
+        while self._peek() != '"':
+            if not self._peek():
+                raise IncompleteInput("unexpected end of input while looking for matching `\"'")
+            if self._peek() == "\\" and self._peek(1) and self._peek(1) in DOUBLE_QUOTE_ESCAPES:
+                parts.append(Part(self.source[start : self.position], quoted=True))
+                parts.append(Part(self._peek(1), quoted=True, expand=False))
+                self.position += 2
+                start = self.position
+            else:
+                self.position += 1
+        parts.append(Part(self.source[start : self.position], quoted=True))
+        self.position += 1
 
 
 def tokenize(source):

@@ -41,3 +41,24 @@ class SingleQuoteTests(unittest.TestCase):
 
     def test_quoted_words_are_not_plain(self):
         self.assertIsNone(tokenize("'if'")[0].plain)
+
+
+class DoubleQuoteTests(unittest.TestCase):
+    def test_blanks_and_single_quotes_are_kept(self):
+        self.assertEqual(words('echo "it\'s  here"'), ["echo", "it's  here"])
+
+    def test_adjacent_quotes_join(self):
+        self.assertEqual(words("echo \"a\"'b'c"), ["echo", "abc"])
+
+    def test_only_some_characters_can_be_escaped(self):
+        self.assertEqual(words(r'echo "a\"b" "c\\d" "e\nf" "g\$h"'), ["echo", 'a"b', "c\\d", "e\\nf", "g$h"])
+
+    def test_escaped_characters_are_not_expanded(self):
+        self.assertEqual(
+            parts(r'"a\$b"')[0],
+            (Part("a", quoted=True), Part("$", quoted=True, expand=False), Part("b", quoted=True)),
+        )
+
+    def test_empty_quotes_make_an_empty_word(self):
+        self.assertEqual(words('echo ""'), ["echo", ""])
+        self.assertEqual(parts('""')[0], (Part("", quoted=True),))
