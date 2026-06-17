@@ -62,3 +62,20 @@ class DoubleQuoteTests(unittest.TestCase):
     def test_empty_quotes_make_an_empty_word(self):
         self.assertEqual(words('echo ""'), ["echo", ""])
         self.assertEqual(parts('""')[0], (Part("", quoted=True),))
+
+
+class BackslashTests(unittest.TestCase):
+    def test_escaped_blank_stays_in_the_word(self):
+        self.assertEqual(words(r"echo a\ \ b c"), ["echo", "a  b", "c"])
+
+    def test_escaped_quotes(self):
+        self.assertEqual(words(r"""echo \'x\' \"y\""""), ["echo", "'x'", '"y"'])
+
+    def test_escaped_ordinary_characters_lose_the_backslash(self):
+        self.assertEqual(words(r"echo \a\\b"), ["echo", "a\\b"])
+
+    def test_escaped_newline_continues_the_line(self):
+        self.assertEqual(words("echo a\\\nb"), ["echo", "ab"])
+
+    def test_trailing_backslash_is_dropped(self):
+        self.assertEqual(words("echo a\\"), ["echo", "a"])

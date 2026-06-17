@@ -5,7 +5,7 @@ from app.errors import IncompleteInput
 WORD = "word"
 
 BLANKS = " \t"
-SPECIAL = "'\""
+SPECIAL = "'\"\\"
 DOUBLE_QUOTE_ESCAPES = '"\\$`'
 
 
@@ -79,6 +79,8 @@ class Lexer:
             return parts.append(self._single_quoted())
         if self._peek() == '"':
             return self._double_quoted(parts)
+        if self._peek() == "\\":
+            return self._escaped(parts)
         start = self.position
         while self._peek() and not self._ends_word(self._peek()) and self._peek() not in SPECIAL:
             self.position += 1
@@ -108,6 +110,12 @@ class Lexer:
                 self.position += 1
         parts.append(Part(self.source[start : self.position], quoted=True))
         self.position += 1
+
+    def _escaped(self, parts):
+        following = self._peek(1)
+        self.position += 2
+        if following and following != "\n":
+            parts.append(Part(following, quoted=True, expand=False))
 
 
 def tokenize(source):
