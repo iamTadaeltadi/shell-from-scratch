@@ -3,8 +3,11 @@ from dataclasses import dataclass
 from app.errors import IncompleteInput
 
 WORD = "word"
+OPERATOR = "operator"
 
 BLANKS = " \t"
+OPERATORS = ("&&", "||", ";;", "|", "&", ";", "(", ")")
+WORD_BREAKS = BLANKS + "|&;()"
 SPECIAL = "'\"\\"
 DOUBLE_QUOTE_ESCAPES = '"\\$`'
 
@@ -63,10 +66,14 @@ class Lexer:
             self.position += 1
         if not self._peek():
             return None
+        for text in OPERATORS:
+            if self.source.startswith(text, self.position):
+                self.position += len(text)
+                return Token(OPERATOR, text)
         return self._word()
 
     def _ends_word(self, char):
-        return char in BLANKS
+        return char in WORD_BREAKS
 
     def _word(self):
         parts = []

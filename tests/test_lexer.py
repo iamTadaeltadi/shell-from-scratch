@@ -1,10 +1,14 @@
 import unittest
 
-from app.lexer import WORD, Part, tokenize, words
+from app.lexer import OPERATOR, WORD, Part, tokenize, words
 
 
 def parts(source):
     return [token.parts for token in tokenize(source)]
+
+
+def shape(source):
+    return [token.text if token.kind != WORD else "".join(part.text for part in token.parts) for token in tokenize(source)]
 
 
 class PlainWordTests(unittest.TestCase):
@@ -79,3 +83,22 @@ class BackslashTests(unittest.TestCase):
 
     def test_trailing_backslash_is_dropped(self):
         self.assertEqual(words("echo a\\"), ["echo", "a"])
+
+
+class OperatorTests(unittest.TestCase):
+    def test_pipe_splits_words_without_blanks(self):
+        self.assertEqual(shape("ls|wc -l"), ["ls", "|", "wc", "-l"])
+        self.assertEqual(tokenize("a|b")[1].kind, OPERATOR)
+
+    def test_two_character_operators_win(self):
+        self.assertEqual(shape("a&&b||c"), ["a", "&&", "b", "||", "c"])
+
+    def test_sequence_and_background(self):
+        self.assertEqual(shape("a; b & c"), ["a", ";", "b", "&", "c"])
+
+    def test_parentheses(self):
+        self.assertEqual(shape("(a;b)"), ["(", "a", ";", "b", ")"])
+
+    def test_quoted_operators_are_words(self):
+        self.assertEqual(shape("echo 'a|b' \"c;d\" e\\&f"), ["echo", "a|b", "c;d", "e&f"])
+        self.assertTrue(all(token.kind == WORD for token in tokenize("echo '|' \";\"")))
