@@ -1,6 +1,6 @@
 import unittest
 
-from app.lexer import OPERATOR, WORD, Part, tokenize, words
+from app.lexer import OPERATOR, REDIRECT, WORD, Part, tokenize, words
 
 
 def parts(source):
@@ -102,3 +102,31 @@ class OperatorTests(unittest.TestCase):
     def test_quoted_operators_are_words(self):
         self.assertEqual(shape("echo 'a|b' \"c;d\" e\\&f"), ["echo", "a|b", "c;d", "e&f"])
         self.assertTrue(all(token.kind == WORD for token in tokenize("echo '|' \";\"")))
+
+
+def redirects(source):
+    return [(token.fd, token.text) for token in tokenize(source) if token.kind == REDIRECT]
+
+
+class RedirectTests(unittest.TestCase):
+    def test_output_and_append(self):
+        self.assertEqual(shape("echo a > f"), ["echo", "a", ">", "f"])
+        self.assertEqual(shape("echo a>>f"), ["echo", "a", ">>", "f"])
+        self.assertEqual(redirects("a > f >> g < h"), [(None, ">"), (None, ">>"), (None, "<")])
+
+    def test_descriptor_prefix(self):
+        self.assertEqual(redirects("cmd 2> err 1>> out"), [(2, ">"), (1, ">>")])
+        self.assertEqual(words("cmd 2> err"), ["cmd", "err"])
+
+    def test_number_followed_by_a_blank_is_an_argument(self):
+        self.assertEqual(redirects("echo 2 > f"), [(None, ">")])
+        self.assertEqual(words("echo 2 > f"), ["echo", "2", "f"])
+
+    def test_number_inside_a_word_is_not_a_descriptor(self):
+        self.assertEqual(redirects("echo a2> f"), [(None, ">")])
+        self.assertEqual(words("echo a2> f"), ["echo", "a2", "f"])
+
+    def test_duplication_and_combined_forms(self):
+        self.assertEqual(redirects("cmd 2>&1"), [(2, ">&")])
+        self.assertEqual(redirects("cmd &> all &>> more"), [(None, "&>"), (None, "&>>")])
+        self.assertEqual(redirects("cat <<< text"), [(None, "<<<")])

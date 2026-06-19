@@ -4,10 +4,12 @@ from app.errors import IncompleteInput
 
 WORD = "word"
 OPERATOR = "operator"
+REDIRECT = "redirect"
 
 BLANKS = " \t"
 OPERATORS = ("&&", "||", ";;", "|", "&", ";", "(", ")")
-WORD_BREAKS = BLANKS + "|&;()"
+REDIRECTS = ("&>>", "&>", ">>", ">&", "<<<", "<&", ">", "<")
+WORD_BREAKS = BLANKS + "|&;()<>"
 SPECIAL = "'\"\\"
 DOUBLE_QUOTE_ESCAPES = '"\\$`'
 
@@ -66,11 +68,24 @@ class Lexer:
             self.position += 1
         if not self._peek():
             return None
+        redirect = self._redirect(None)
+        if redirect:
+            return redirect
         for text in OPERATORS:
             if self.source.startswith(text, self.position):
                 self.position += len(text)
                 return Token(OPERATOR, text)
-        return self._word()
+        word = self._word()
+        if word.plain and word.plain.isdigit() and self._peek() and self._peek() in "<>":
+            return self._redirect(int(word.plain))
+        return word
+
+    def _redirect(self, fd):
+        for text in REDIRECTS:
+            if self.source.startswith(text, self.position):
+                self.position += len(text)
+                return Token(REDIRECT, text, fd=fd)
+        return None
 
     def _ends_word(self, char):
         return char in WORD_BREAKS
