@@ -1,6 +1,6 @@
 import unittest
 
-from app.lexer import OPERATOR, REDIRECT, WORD, Part, tokenize, words
+from app.lexer import NEWLINE, OPERATOR, REDIRECT, WORD, Part, tokenize, words
 
 
 def parts(source):
@@ -130,3 +130,21 @@ class RedirectTests(unittest.TestCase):
         self.assertEqual(redirects("cmd 2>&1"), [(2, ">&")])
         self.assertEqual(redirects("cmd &> all &>> more"), [(None, "&>"), (None, "&>>")])
         self.assertEqual(redirects("cat <<< text"), [(None, "<<<")])
+
+
+class NewlineAndCommentTests(unittest.TestCase):
+    def test_newlines_are_tokens(self):
+        tokens = tokenize("a\nb")
+        self.assertEqual([token.kind for token in tokens], [WORD, NEWLINE, WORD])
+
+    def test_comment_runs_to_the_end_of_the_line(self):
+        self.assertEqual(shape("echo a # not b\necho c"), ["echo", "a", "\n", "echo", "c"])
+
+    def test_comment_only_line(self):
+        self.assertEqual(tokenize("# nothing here"), [])
+
+    def test_hash_inside_a_word_is_literal(self):
+        self.assertEqual(words("echo a#b '#c'"), ["echo", "a#b", "#c"])
+
+    def test_newline_inside_quotes_is_kept(self):
+        self.assertEqual(words("echo 'a\nb'"), ["echo", "a\nb"])

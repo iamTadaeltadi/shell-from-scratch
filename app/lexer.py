@@ -5,11 +5,12 @@ from app.errors import IncompleteInput
 WORD = "word"
 OPERATOR = "operator"
 REDIRECT = "redirect"
+NEWLINE = "newline"
 
 BLANKS = " \t"
 OPERATORS = ("&&", "||", ";;", "|", "&", ";", "(", ")")
 REDIRECTS = ("&>>", "&>", ">>", ">&", "<<<", "<&", ">", "<")
-WORD_BREAKS = BLANKS + "|&;()<>"
+WORD_BREAKS = BLANKS + "\n|&;()<>"
 SPECIAL = "'\"\\"
 DOUBLE_QUOTE_ESCAPES = '"\\$`'
 
@@ -66,8 +67,14 @@ class Lexer:
     def _next(self):
         while self._peek() and self._peek() in BLANKS:
             self.position += 1
+        if self._peek() == "#":
+            while self._peek() and self._peek() != "\n":
+                self.position += 1
         if not self._peek():
             return None
+        if self._peek() == "\n":
+            self.position += 1
+            return Token(NEWLINE, "\n")
         redirect = self._redirect(None)
         if redirect:
             return redirect
