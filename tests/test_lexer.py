@@ -1,6 +1,8 @@
 import unittest
 
+from app.errors import IncompleteInput, ShellSyntaxError
 from app.lexer import NEWLINE, OPERATOR, REDIRECT, WORD, Part, tokenize, words
+from tests.test_tokenizer import CASES
 
 
 def parts(source):
@@ -148,3 +150,25 @@ class NewlineAndCommentTests(unittest.TestCase):
 
     def test_newline_inside_quotes_is_kept(self):
         self.assertEqual(words("echo 'a\nb'"), ["echo", "a\nb"])
+
+
+class UnterminatedInputTests(unittest.TestCase):
+    def test_open_single_quote(self):
+        with self.assertRaises(IncompleteInput):
+            tokenize("echo 'abc")
+
+    def test_open_double_quote(self):
+        with self.assertRaises(IncompleteInput):
+            tokenize('echo "abc')
+
+    def test_incomplete_input_is_a_syntax_error(self):
+        with self.assertRaises(ShellSyntaxError) as caught:
+            tokenize("'")
+        self.assertEqual(caught.exception.status, 2)
+
+
+class TokenizerTableTests(unittest.TestCase):
+    def test_lexer_agrees_with_the_first_tokenizer(self):
+        for line, expected in CASES:
+            with self.subTest(line=line):
+                self.assertEqual(words(line), expected)
