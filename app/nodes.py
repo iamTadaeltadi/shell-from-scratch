@@ -1,0 +1,19 @@
+from dataclasses import dataclass, field
+
+
+@dataclass
+class Word:
+    parts: tuple
+
+
+@dataclass
+class Redirect:
+    fd: int
+    operator: str
+    target: Word
+
+
+@dataclass
+class Simple:
+    words: list
+    redirects: list = field(default_factory=list)
