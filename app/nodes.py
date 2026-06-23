@@ -17,3 +17,8 @@ class Redirect:
 class Simple:
     words: list
     redirects: list = field(default_factory=list)
+
+
+@dataclass
+class Pipeline:
+    commands: list
