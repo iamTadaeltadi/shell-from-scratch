@@ -2,7 +2,7 @@ import unittest
 
 from app.errors import IncompleteInput, ShellSyntaxError
 from app.lexer import Part
-from app.nodes import Pipeline, Redirect, Simple, Word
+from app.nodes import AndOr, Pipeline, Redirect, Simple, Word
 from app.parser import parse
 
 
@@ -64,3 +64,21 @@ class PipelineTests(unittest.TestCase):
         with self.assertRaises(ShellSyntaxError) as caught:
             parse("| wc")
         self.assertEqual(caught.exception.message, "syntax error near unexpected token `|'")
+
+
+class AndOrTests(unittest.TestCase):
+    def test_and(self):
+        self.assertEqual(parse("a && b"), AndOr(cmd("a"), [("&&", cmd("b"))]))
+
+    def test_chain_keeps_order(self):
+        node = parse("a && b || c && d")
+        self.assertEqual([operator for operator, _ in node.rest], ["&&", "||", "&&"])
+
+    def test_pipelines_bind_tighter(self):
+        node = parse("a | b && c | d")
+        self.assertEqual(node.first, Pipeline([cmd("a"), cmd("b")]))
+        self.assertEqual(node.rest, [("&&", Pipeline([cmd("c"), cmd("d")]))])
+
+    def test_missing_right_hand_side(self):
+        with self.assertRaises(IncompleteInput):
+            parse("a &&")

@@ -1,6 +1,6 @@
 from app.errors import IncompleteInput, ShellSyntaxError
 from app.lexer import OPERATOR, REDIRECT, WORD, tokenize
-from app.nodes import Pipeline, Redirect, Simple, Word
+from app.nodes import AndOr, Pipeline, Redirect, Simple, Word
 
 
 class Parser:
@@ -9,7 +9,7 @@ class Parser:
         self.index = 0
 
     def parse(self):
-        node = self._pipeline()
+        node = self._and_or()
         if self._current() is not None:
             raise self._unexpected()
         return node
@@ -32,6 +32,14 @@ class Parser:
             return IncompleteInput("syntax error: unexpected end of input")
         text = "newline" if token.text == "\n" else token.text or "".join(part.text for part in token.parts)
         return ShellSyntaxError("syntax error near unexpected token `%s'" % text)
+
+    def _and_or(self):
+        first = self._pipeline()
+        rest = []
+        while self._is_operator("&&", "||"):
+            operator = self._advance().text
+            rest.append((operator, self._pipeline()))
+        return AndOr(first, rest) if rest else first
 
     def _pipeline(self):
         commands = [self._simple()]

@@ -22,3 +22,9 @@ class Simple:
 @dataclass
 class Pipeline:
     commands: list
+
+
+@dataclass
+class AndOr:
+    first: object
+    rest: list
