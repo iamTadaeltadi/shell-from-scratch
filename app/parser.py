@@ -1,6 +1,6 @@
 from app.errors import IncompleteInput, ShellSyntaxError
-from app.lexer import OPERATOR, REDIRECT, WORD, tokenize
-from app.nodes import AndOr, Pipeline, Redirect, Simple, Word
+from app.lexer import NEWLINE, OPERATOR, REDIRECT, WORD, tokenize
+from app.nodes import AndOr, Pipeline, Redirect, Sequence, Simple, Word
 
 
 class Parser:
@@ -9,7 +9,7 @@ class Parser:
         self.index = 0
 
     def parse(self):
-        node = self._and_or()
+        node = self._sequence()
         if self._current() is not None:
             raise self._unexpected()
         return node
@@ -33,11 +33,34 @@ class Parser:
         text = "newline" if token.text == "\n" else token.text or "".join(part.text for part in token.parts)
         return ShellSyntaxError("syntax error near unexpected token `%s'" % text)
 
+    def _is_newline(self):
+        token = self._current()
+        return token is not None and token.kind == NEWLINE
+
+    def _skip_newlines(self):
+        while self._is_newline():
+            self._advance()
+
+    def _sequence(self):
+        items = []
+        self._skip_newlines()
+        while self._current() is not None:
+            node = self._and_or()
+            background = self._is_operator("&")
+            if background or self._is_operator(";") or self._is_newline():
+                self._advance()
+            elif self._current() is not None:
+                raise self._unexpected()
+            items.append((node, background))
+            self._skip_newlines()
+        return Sequence(items)
+
     def _and_or(self):
         first = self._pipeline()
         rest = []
         while self._is_operator("&&", "||"):
             operator = self._advance().text
+            self._skip_newlines()
             rest.append((operator, self._pipeline()))
         return AndOr(first, rest) if rest else first
 
@@ -45,6 +68,7 @@ class Parser:
         commands = [self._simple()]
         while self._is_operator("|"):
             self._advance()
+            self._skip_newlines()
             commands.append(self._simple())
         return Pipeline(commands) if len(commands) > 1 else commands[0]
 

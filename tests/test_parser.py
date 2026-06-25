@@ -2,7 +2,7 @@ import unittest
 
 from app.errors import IncompleteInput, ShellSyntaxError
 from app.lexer import Part
-from app.nodes import AndOr, Pipeline, Redirect, Simple, Word
+from app.nodes import AndOr, Pipeline, Redirect, Sequence, Simple, Word
 from app.parser import parse
 
 
@@ -14,16 +14,21 @@ def cmd(*names, redirects=()):
     return Simple([word(name) for name in names], list(redirects))
 
 
+def one(source):
+    ((node, _),) = parse(source).items
+    return node
+
+
 class SimpleCommandTests(unittest.TestCase):
     def test_words_become_arguments(self):
-        self.assertEqual(parse("echo a b"), cmd("echo", "a", "b"))
+        self.assertEqual(one("echo a b"), cmd("echo", "a", "b"))
 
     def test_quoting_is_kept_on_the_word(self):
-        node = parse("echo 'a b'")
+        node = one("echo 'a b'")
         self.assertEqual(node.words[1], Word((Part("a b", quoted=True, expand=False),)))
 
     def test_redirects_are_collected_separately(self):
-        node = parse("sort < in.txt > out.txt 2>> log.txt")
+        node = one("sort < in.txt > out.txt 2>> log.txt")
         self.assertEqual(node.words, [word("sort")])
         self.assertEqual(
             node.redirects,
@@ -31,54 +36,106 @@ class SimpleCommandTests(unittest.TestCase):
         )
 
     def test_redirect_may_come_first(self):
-        self.assertEqual(parse("> out.txt echo a"), cmd("echo", "a", redirects=[Redirect(None, ">", word("out.txt"))]))
+        self.assertEqual(one("> out.txt echo a"), cmd("echo", "a", redirects=[Redirect(None, ">", word("out.txt"))]))
 
     def test_redirect_without_a_target(self):
         with self.assertRaises(IncompleteInput):
-            parse("echo a >")
+            one("echo a >")
         with self.assertRaises(ShellSyntaxError) as caught:
-            parse("echo a > > b")
+            one("echo a > > b")
         self.assertEqual(caught.exception.message, "syntax error near unexpected token `>'")
 
 
 class PipelineTests(unittest.TestCase):
     def test_two_commands(self):
-        self.assertEqual(parse("ls -l | wc"), Pipeline([cmd("ls", "-l"), cmd("wc")]))
+        self.assertEqual(one("ls -l | wc"), Pipeline([cmd("ls", "-l"), cmd("wc")]))
 
     def test_many_commands(self):
-        self.assertEqual(len(parse("a | b | c | d").commands), 4)
+        self.assertEqual(len(one("a | b | c | d").commands), 4)
 
     def test_single_command_is_not_wrapped(self):
-        self.assertIsInstance(parse("ls"), Simple)
+        self.assertIsInstance(one("ls"), Simple)
 
     def test_redirects_belong_to_their_own_stage(self):
-        node = parse("a 2> err | b > out")
+        node = one("a 2> err | b > out")
         self.assertEqual(node.commands[0].redirects, [Redirect(2, ">", word("err"))])
         self.assertEqual(node.commands[1].redirects, [Redirect(None, ">", word("out"))])
 
     def test_missing_command_after_pipe(self):
         with self.assertRaises(IncompleteInput):
-            parse("ls |")
+            one("ls |")
 
     def test_missing_command_before_pipe(self):
         with self.assertRaises(ShellSyntaxError) as caught:
-            parse("| wc")
+            one("| wc")
         self.assertEqual(caught.exception.message, "syntax error near unexpected token `|'")
 
 
 class AndOrTests(unittest.TestCase):
     def test_and(self):
-        self.assertEqual(parse("a && b"), AndOr(cmd("a"), [("&&", cmd("b"))]))
+        self.assertEqual(one("a && b"), AndOr(cmd("a"), [("&&", cmd("b"))]))
 
     def test_chain_keeps_order(self):
-        node = parse("a && b || c && d")
+        node = one("a && b || c && d")
         self.assertEqual([operator for operator, _ in node.rest], ["&&", "||", "&&"])
 
     def test_pipelines_bind_tighter(self):
-        node = parse("a | b && c | d")
+        node = one("a | b && c | d")
         self.assertEqual(node.first, Pipeline([cmd("a"), cmd("b")]))
         self.assertEqual(node.rest, [("&&", Pipeline([cmd("c"), cmd("d")]))])
 
     def test_missing_right_hand_side(self):
         with self.assertRaises(IncompleteInput):
-            parse("a &&")
+            one("a &&")
+
+
+class SequenceTests(unittest.TestCase):
+    def test_empty_input(self):
+        self.assertEqual(parse(""), Sequence([]))
+        self.assertEqual(parse("\n\n  # only a comment\n"), Sequence([]))
+
+    def test_semicolons_separate_commands(self):
+        self.assertEqual(parse("a; b ; c"), Sequence([(cmd("a"), False), (cmd("b"), False), (cmd("c"), False)]))
+
+    def test_trailing_semicolon(self):
+        self.assertEqual(parse("a;"), Sequence([(cmd("a"), False)]))
+
+    def test_newlines_separate_commands(self):
+        self.assertEqual(parse("a\n\nb\n"), Sequence([(cmd("a"), False), (cmd("b"), False)]))
+
+    def test_ampersand_marks_the_command_as_background(self):
+        self.assertEqual(parse("a & b"), Sequence([(cmd("a"), True), (cmd("b"), False)]))
+        self.assertEqual(parse("sleep 1 &"), Sequence([(cmd("sleep", "1"), True)]))
+
+    def test_background_applies_to_the_whole_and_or_list(self):
+        ((node, background),) = parse("a && b &").items
+        self.assertIsInstance(node, AndOr)
+        self.assertTrue(background)
+
+    def test_line_may_continue_after_an_operator(self):
+        self.assertEqual(one("a |\n b"), Pipeline([cmd("a"), cmd("b")]))
+        self.assertEqual(one("a &&\n\n b"), AndOr(cmd("a"), [("&&", cmd("b"))]))
+
+
+class SyntaxErrorTests(unittest.TestCase):
+    def assert_error(self, source, token):
+        with self.assertRaises(ShellSyntaxError) as caught:
+            parse(source)
+        self.assertNotIsInstance(caught.exception, IncompleteInput)
+        self.assertEqual(caught.exception.message, "syntax error near unexpected token `%s'" % token)
+
+    def test_double_semicolon(self):
+        self.assert_error("a ;; b", ";;")
+
+    def test_leading_operator(self):
+        self.assert_error("&& a", "&&")
+        self.assert_error("; a", ";")
+
+    def test_empty_pipeline_stage(self):
+        self.assert_error("a | | b", "|")
+
+    def test_stray_parenthesis(self):
+        self.assert_error("a )", ")")
+
+    def test_redirect_to_a_newline(self):
+        self.assert_error("a >\nb", "newline")

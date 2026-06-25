@@ -28,3 +28,8 @@ class Pipeline:
 class AndOr:
     first: object
     rest: list
+
+
+@dataclass
+class Sequence:
+    items: list
