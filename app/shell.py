@@ -1,0 +1,35 @@
+import os
+import re
+
+NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\Z")
+
+
+def is_name(text):
+    return NAME.match(text) is not None
+
+
+class Shell:
+    def __init__(self, environ=None, name="shell"):
+        environ = dict(os.environ if environ is None else environ)
+        self.name = name
+        self.variables = dict(environ)
+        self.exported = set(environ)
+        self.status = 0
+
+    def get(self, name, default=None):
+        return self.variables.get(name, default)
+
+    def set(self, name, value):
+        self.variables[name] = value
+
+    def unset(self, name):
+        self.variables.pop(name, None)
+        self.exported.discard(name)
+
+    def export(self, name, value=None):
+        if value is not None:
+            self.variables[name] = value
+        self.exported.add(name)
+
+    def environment(self):
+        return {name: self.variables[name] for name in self.exported if name in self.variables}
