@@ -4,6 +4,8 @@ import tempfile
 import unittest
 from contextlib import contextmanager
 
+from app.builtins import BUILTINS
+from app.errors import ShellError
 from app.shell import Shell
 
 
@@ -58,3 +60,12 @@ class ShellCase(unittest.TestCase):
     def read_file(self, name):
         with open(self.path(name)) as handle:
             return handle.read()
+
+    def call(self, name, *args, stdin=""):
+        with captured(stdin) as result:
+            try:
+                status = BUILTINS[name](self.shell, list(args))
+                failure = None
+            except ShellError as error:
+                status, failure = error.status, error.message
+        return status, result.out, result.err if failure is None else failure
