@@ -51,3 +51,23 @@ class CdTests(ShellCase):
         self.assertEqual(self.call("cd", "inner/deep/file.txt"), (1, "", "cd: inner/deep/file.txt: Not a directory"))
         self.assertEqual(self.call("cd", "a", "b"), (1, "", "cd: too many arguments"))
         self.assertEqual(self.call("pwd")[1], self.root + "\n")
+
+
+class TypeTests(ShellCase):
+    def test_builtin(self):
+        self.assertEqual(self.call("type", "echo"), (0, "echo is a shell builtin\n", ""))
+        self.assertEqual(self.call("type", "type", "cd"), (0, "type is a shell builtin\ncd is a shell builtin\n", ""))
+
+    def test_program(self):
+        self.write_file("bin/mytool", "#!/bin/sh\n", mode=0o755)
+        self.shell.set("PATH", self.path("bin"))
+        self.assertEqual(self.call("type", "mytool"), (0, "mytool is %s\n" % self.path("bin/mytool"), ""))
+
+    def test_builtins_win_over_programs(self):
+        self.write_file("bin/echo", "#!/bin/sh\n", mode=0o755)
+        self.shell.set("PATH", self.path("bin"))
+        self.assertEqual(self.call("type", "echo")[1], "echo is a shell builtin\n")
+
+    def test_unknown_name_fails_but_continues(self):
+        self.shell.set("PATH", "")
+        self.assertEqual(self.call("type", "nope", "pwd"), (1, "pwd is a shell builtin\n", "nope: not found\n"))
