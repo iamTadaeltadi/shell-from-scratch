@@ -1,3 +1,4 @@
+from app.errors import ExitShell
 from tests.capture import ShellCase
 
 
@@ -71,3 +72,24 @@ class TypeTests(ShellCase):
     def test_unknown_name_fails_but_continues(self):
         self.shell.set("PATH", "")
         self.assertEqual(self.call("type", "nope", "pwd"), (1, "pwd is a shell builtin\n", "nope: not found\n"))
+
+
+class ExitTests(ShellCase):
+    def exit_status(self, *args):
+        with self.assertRaises(ExitShell) as caught:
+            self.call("exit", *args)
+        return caught.exception.status
+
+    def test_default_is_the_last_status(self):
+        self.assertEqual(self.exit_status(), 0)
+        self.shell.status = 3
+        self.assertEqual(self.exit_status(), 3)
+
+    def test_explicit_status_wraps_to_a_byte(self):
+        self.assertEqual(self.exit_status("7"), 7)
+        self.assertEqual(self.exit_status("256"), 0)
+        self.assertEqual(self.exit_status("-1"), 255)
+
+    def test_bad_arguments_do_not_exit(self):
+        self.assertEqual(self.call("exit", "abc"), (2, "", "exit: abc: numeric argument required"))
+        self.assertEqual(self.call("exit", "1", "2"), (1, "", "exit: too many arguments"))

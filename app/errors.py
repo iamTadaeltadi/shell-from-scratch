@@ -5,6 +5,12 @@ class ShellError(Exception):
         self.status = status
 
 
+class ExitShell(Exception):
+    def __init__(self, status):
+        super().__init__(status)
+        self.status = status
+
+
 class ShellSyntaxError(ShellError):
     def __init__(self, message):
         super().__init__(message, 2)
