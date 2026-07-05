@@ -1,6 +1,8 @@
 import os
 import re
 
+from app.history import History
+
 NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\Z")
 
 
@@ -15,6 +17,7 @@ class Shell:
         self.variables = dict(environ)
         self.exported = set(environ)
         self.status = 0
+        self.history = History()
 
     def get(self, name, default=None):
         return self.variables.get(name, default)
