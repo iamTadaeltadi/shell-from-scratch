@@ -1,0 +1,62 @@
+from app.builtins.registry import builtin
+from app.errors import ShellError
+from app.output import err, out
+from app.shell import is_name
+
+
+def quote(value):
+    for char in '\\"$`':
+        value = value.replace(char, "\\" + char)
+    return '"%s"' % value
+
+
+def describe(shell, name):
+    flags = "-x" if name in shell.exported else "--"
+    if name not in shell.variables:
+        return "declare %s %s" % (flags, name)
+    return "declare %s %s=%s" % (flags, name, quote(shell.variables[name]))
+
+
+def split_options(name, args, allowed):
+    options = set()
+    index = 0
+    while index < len(args) and args[index].startswith("-") and len(args[index]) > 1:
+        if args[index] == "--":
+            index += 1
+            break
+        for letter in args[index][1:]:
+            if letter not in allowed:
+                raise ShellError("%s: -%s: invalid option" % (name, letter), 2)
+            options.add(letter)
+        index += 1
+    return options, args[index:]
+
+
+def assign(shell, command, operand, export=False):
+    name, separator, value = operand.partition("=")
+    if not is_name(name):
+        err("%s: `%s': not a valid identifier\n" % (command, operand))
+        return 1
+    if separator:
+        shell.set(name, value)
+    if export:
+        shell.export(name)
+    return 0
+
+
+@builtin("declare")
+def declare(shell, args):
+    options, operands = split_options("declare", args, "px")
+    status = 0
+    if "p" in options or not operands:
+        names = operands or sorted(set(shell.variables) | shell.exported)
+        for name in names:
+            if name in shell.variables or name in shell.exported:
+                out(describe(shell, name) + "\n")
+            else:
+                err("declare: %s: not found\n" % name)
+                status = 1
+        return status
+    for operand in operands:
+        status = assign(shell, "declare", operand, export="x" in options) or status
+    return status
