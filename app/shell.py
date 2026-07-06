@@ -2,6 +2,7 @@ import os
 import re
 
 from app.history import History
+from app.jobs import JobTable
 
 NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\Z")
 
@@ -18,6 +19,7 @@ class Shell:
         self.exported = set(environ)
         self.status = 0
         self.history = History()
+        self.jobs = JobTable()
 
     def get(self, name, default=None):
         return self.variables.get(name, default)
