@@ -69,3 +69,8 @@ class ShellCase(unittest.TestCase):
             except ShellError as error:
                 status, failure = error.status, error.message
         return status, result.out, result.err if failure is None else failure
+
+    def sh(self, source, stdin=""):
+        with captured(stdin) as result:
+            status = self.shell.run(source)
+        return status, result.out, result.err

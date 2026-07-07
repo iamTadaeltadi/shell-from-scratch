@@ -38,3 +38,8 @@ class Shell:
 
     def environment(self):
         return {name: self.variables[name] for name in self.exported if name in self.variables}
+
+    def run(self, source):
+        from app.interpreter import run_source
+
+        return run_source(self, source)
