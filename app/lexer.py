@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 
 from app.errors import IncompleteInput
 
@@ -29,6 +29,8 @@ class Token:
     text: str = ""
     parts: tuple = ()
     fd: int = None
+    start: int = field(default=0, compare=False)
+    end: int = field(default=0, compare=False)
 
     @property
     def plain(self):
@@ -55,18 +57,22 @@ class Lexer:
     def tokenize(self):
         tokens = []
         while True:
+            self._skip_blanks()
+            start = self.position
             token = self._next()
             if token is None:
                 return tokens
-            tokens.append(token)
+            tokens.append(replace(token, start=start, end=self.position))
 
     def _peek(self, offset=0):
         index = self.position + offset
         return self.source[index] if index < len(self.source) else ""
 
-    def _next(self):
+    def _skip_blanks(self):
         while self._peek() and self._peek() in BLANKS:
             self.position += 1
+
+    def _next(self):
         if self._peek() == "#":
             while self._peek() and self._peek() != "\n":
                 self.position += 1

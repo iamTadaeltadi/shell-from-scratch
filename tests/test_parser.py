@@ -139,3 +139,12 @@ class SyntaxErrorTests(unittest.TestCase):
 
     def test_redirect_to_a_newline(self):
         self.assert_error("a >\nb", "newline")
+
+
+class SourceTextTests(unittest.TestCase):
+    def test_each_item_keeps_its_source_text(self):
+        tree = parse("sleep 10 &  echo 'a  b' | cat ; ls")
+        self.assertEqual(tree.texts, ["sleep 10", "echo 'a  b' | cat", "ls"])
+
+    def test_text_spans_and_or_lists(self):
+        self.assertEqual(parse("a && b || c\n").texts, ["a && b || c"])

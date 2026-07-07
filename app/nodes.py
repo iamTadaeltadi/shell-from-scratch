@@ -33,3 +33,4 @@ class AndOr:
 @dataclass
 class Sequence:
     items: list
+    texts: list = field(default_factory=list, compare=False)

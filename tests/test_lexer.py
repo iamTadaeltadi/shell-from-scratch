@@ -172,3 +172,12 @@ class TokenizerTableTests(unittest.TestCase):
         for line, expected in CASES:
             with self.subTest(line=line):
                 self.assertEqual(words(line), expected)
+
+
+class PositionTests(unittest.TestCase):
+    def test_tokens_know_their_source_range(self):
+        source = "  echo 'a b' >> out"
+        self.assertEqual([source[token.start : token.end] for token in tokenize(source)], ["echo", "'a b'", ">>", "out"])
+
+    def test_positions_do_not_affect_equality(self):
+        self.assertEqual(tokenize("a")[0], tokenize("   a")[0])

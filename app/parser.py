@@ -4,8 +4,9 @@ from app.nodes import AndOr, Pipeline, Redirect, Sequence, Simple, Word
 
 
 class Parser:
-    def __init__(self, tokens):
+    def __init__(self, tokens, source=""):
         self.tokens = tokens
+        self.source = source
         self.index = 0
 
     def parse(self):
@@ -43,9 +44,12 @@ class Parser:
 
     def _sequence(self):
         items = []
+        texts = []
         self._skip_newlines()
         while self._current() is not None:
+            first = self.index
             node = self._and_or()
+            texts.append(self.source[self.tokens[first].start : self.tokens[self.index - 1].end])
             background = self._is_operator("&")
             if background or self._is_operator(";") or self._is_newline():
                 self._advance()
@@ -53,7 +57,7 @@ class Parser:
                 raise self._unexpected()
             items.append((node, background))
             self._skip_newlines()
-        return Sequence(items)
+        return Sequence(items, texts)
 
     def _and_or(self):
         first = self._pipeline()
@@ -96,4 +100,4 @@ class Parser:
 
 
 def parse(source):
-    return Parser(tokenize(source)).parse()
+    return Parser(tokenize(source), source).parse()
