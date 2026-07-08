@@ -1,12 +1,13 @@
 import os
 
+from app.builtins.registry import BUILTINS
 from app.errors import ShellError
 from app.expand import expand_single, expand_words
 from app.nodes import Sequence, Simple
 from app.output import err
 from app.paths import find_program
 from app.process import fork_child, wait_for
-from app.redirect import Redirector
+from app.redirect import Redirector, redirected
 
 
 class Executor:
@@ -33,13 +34,28 @@ class Executor:
             err(error.message + "\n")
             return error.status
         if not argv:
-            return 0
+            return self._in_shell(plans, lambda: 0)
+        handler = BUILTINS.get(argv[0])
+        if handler is not None:
+            return self._in_shell(plans, lambda: handler(shell, argv[1:]))
         path = find_program(argv[0], shell.get("PATH", ""))
         if path is None:
-            return self._not_found(argv[0])
+            return self._in_shell(plans, lambda: self._not_found(argv[0]))
         if replace:
             return self._exec(path, argv, plans)
         return wait_for(fork_child(lambda: self._exec(path, argv, plans)))
+
+    def _in_shell(self, plans, action):
+        try:
+            with redirected(plans):
+                try:
+                    return action()
+                except ShellError as error:
+                    err(error.message + "\n")
+                    return error.status
+        except ShellError as error:
+            err(error.message + "\n")
+            return error.status
 
     def _not_found(self, name):
         if "/" not in name:

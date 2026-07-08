@@ -82,3 +82,54 @@ class SequenceTests(ShellCase):
     def test_syntax_error(self):
         self.assertEqual(self.sh("printf a |"), (2, "", "shell: syntax error: unexpected end of input\n"))
         self.assertEqual(self.sh("; printf a"), (2, "", "shell: syntax error near unexpected token `;'\n"))
+
+
+class BuiltinExecutionTests(ShellCase):
+    def test_builtin_runs_inside_the_shell(self):
+        os.mkdir(self.path("inner"))
+        self.assertEqual(self.sh("cd inner; pwd"), (0, self.path("inner") + "\n", ""))
+        self.assertEqual(os.getcwd(), self.path("inner"))
+
+    def test_builtin_errors_are_printed_with_their_status(self):
+        self.assertEqual(self.sh("cd nope"), (1, "", "cd: nope: No such file or directory\n"))
+
+    def test_builtin_wins_over_a_program_with_the_same_name(self):
+        self.write_file("bin/echo", "#!/bin/sh\necho program\n", mode=0o755)
+        self.shell.set("PATH", self.path("bin") + os.pathsep + self.shell.get("PATH"))
+        self.assertEqual(self.sh("echo builtin")[1], "builtin\n")
+
+    def test_exit_stops_the_rest_of_the_line(self):
+        from app.errors import ExitShell
+
+        with self.assertRaises(ExitShell) as caught:
+            self.sh("echo a > out.txt; exit 4; echo b >> out.txt")
+        self.assertEqual(caught.exception.status, 4)
+        self.assertEqual(self.read_file("out.txt"), "a\n")
+
+
+class BuiltinRedirectTests(ShellCase):
+    def test_every_builtin_can_be_redirected(self):
+        self.assertEqual(self.sh("echo a > out.txt; pwd >> out.txt; type cd >> out.txt")[1], "")
+        self.assertEqual(self.read_file("out.txt"), "a\n%s\ncd is a shell builtin\n" % self.root)
+
+    def test_output_returns_to_the_terminal_afterwards(self):
+        self.assertEqual(self.sh("echo hidden > out.txt; echo shown")[1], "shown\n")
+
+    def test_error_output_of_a_builtin(self):
+        self.assertEqual(self.sh("cd nope 2> err.txt"), (1, "", ""))
+        self.assertEqual(self.read_file("err.txt"), "cd: nope: No such file or directory\n")
+
+    def test_command_not_found_respects_redirects(self):
+        self.assertEqual(self.sh("nosuchprogram 2> err.txt"), (127, "", ""))
+        self.assertEqual(self.read_file("err.txt"), "nosuchprogram: command not found\n")
+
+    def test_redirect_failure(self):
+        self.assertEqual(self.sh("echo a > missing/out.txt"), (1, "", "missing/out.txt: No such file or directory\n"))
+
+    def test_redirect_without_a_command_creates_the_file(self):
+        self.assertEqual(self.sh("> empty.txt"), (0, "", ""))
+        self.assertEqual(self.read_file("empty.txt"), "")
+
+    def test_target_is_expanded(self):
+        self.sh("echo a > ~/'my file.txt'")
+        self.assertEqual(self.read_file("my file.txt"), "a\n")
