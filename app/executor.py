@@ -3,7 +3,8 @@ import os
 from app.builtins.registry import BUILTINS
 from app.errors import ShellError
 from app.expand import expand_single, expand_words
-from app.nodes import Sequence, Simple
+from app.jobs import JobTable
+from app.nodes import Pipeline, Sequence, Simple
 from app.output import err
 from app.paths import find_program
 from app.process import fork_child, wait_for
@@ -13,7 +14,7 @@ from app.redirect import Redirector, redirected
 class Executor:
     def __init__(self, shell):
         self.shell = shell
-        self.handlers = {Sequence: self._sequence, Simple: self._simple}
+        self.handlers = {Sequence: self._sequence, Pipeline: self._pipeline, Simple: self._simple}
 
     def run(self, node, replace=False):
         return self.handlers[type(node)](node, replace)
@@ -24,6 +25,33 @@ class Executor:
             status = self.run(item)
             self.shell.status = status
         return status
+
+    def _pipeline(self, node, replace):
+        pids = []
+        previous = None
+        for index, command in enumerate(node.commands):
+            read_end, write_end = (None, None) if index == len(node.commands) - 1 else os.pipe()
+            pids.append(fork_child(lambda: self._stage(command, previous, write_end, read_end)))
+            for fd in (previous, write_end):
+                if fd is not None:
+                    os.close(fd)
+            previous = read_end
+        return [wait_for(pid) for pid in pids][-1]
+
+    def _stage(self, command, stdin, stdout, unused):
+        if stdin is not None:
+            os.dup2(stdin, 0)
+        if stdout is not None:
+            os.dup2(stdout, 1)
+        for fd in (stdin, stdout, unused):
+            if fd is not None:
+                os.close(fd)
+        self._enter_subshell()
+        return self.run(command, replace=True)
+
+    def _enter_subshell(self):
+        self.shell.jobs = JobTable()
+        self.shell.interactive = False
 
     def _simple(self, node, replace):
         shell = self.shell

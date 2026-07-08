@@ -18,6 +18,7 @@ class Shell:
         self.variables = dict(environ)
         self.exported = set(environ)
         self.status = 0
+        self.interactive = False
         self.history = History()
         self.jobs = JobTable()
 

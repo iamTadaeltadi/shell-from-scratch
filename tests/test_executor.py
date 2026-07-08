@@ -133,3 +133,50 @@ class BuiltinRedirectTests(ShellCase):
     def test_target_is_expanded(self):
         self.sh("echo a > ~/'my file.txt'")
         self.assertEqual(self.read_file("my file.txt"), "a\n")
+
+
+class PipelineTests(ShellCase):
+    def test_builtin_into_program(self):
+        self.assertEqual(self.sh("echo piped | cat"), (0, "piped\n", ""))
+
+    def test_several_programs(self):
+        self.write_file("lines.txt", "b\nc\na\n")
+        self.assertEqual(self.sh("cat lines.txt | sort | head -n 2")[1], "a\nb\n")
+
+    def test_builtin_at_the_end(self):
+        self.assertEqual(self.sh("cat /dev/null | type cd | cat")[1], "cd is a shell builtin\n")
+
+    def test_status_comes_from_the_last_stage(self):
+        self.assertEqual(self.sh("sh -c 'exit 3' | cat")[0], 0)
+        self.assertEqual(self.sh("echo a | sh -c 'cat; exit 3'")[0], 3)
+
+    def test_stages_run_in_subshells(self):
+        os.mkdir(self.path("inner"))
+        self.sh("cd inner | cat")
+        self.assertEqual(os.getcwd(), self.root)
+
+    def test_exit_only_leaves_its_own_stage(self):
+        self.assertEqual(self.sh("exit 3 | cat; echo still here"), (0, "still here\n", ""))
+
+    def test_large_output_does_not_block(self):
+        self.write_file("big.txt", "x" * 300000)
+        self.assertEqual(self.sh("cat big.txt | cat | wc -c")[1].strip(), "300000")
+
+    def test_reader_that_stops_early(self):
+        self.write_file("big.txt", "line\n" * 100000)
+        self.assertEqual(self.sh("cat big.txt | head -n 1")[1], "line\n")
+
+    def test_redirect_inside_a_stage(self):
+        self.assertEqual(self.sh("echo a | cat > out.txt; cat missing 2> err.txt | cat")[1], "")
+        self.assertEqual(self.read_file("out.txt"), "a\n")
+        self.assertIn("missing", self.read_file("err.txt"))
+
+    def test_unknown_command_in_a_stage(self):
+        status, output, error = self.sh("nosuchprogram | cat")
+        self.assertEqual((status, output), (0, ""))
+        self.assertEqual(error, "nosuchprogram: command not found\n")
+
+    def test_no_descriptors_leak(self):
+        before = len(os.listdir("/dev/fd"))
+        self.sh("echo a | cat | cat | cat")
+        self.assertEqual(len(os.listdir("/dev/fd")), before)
