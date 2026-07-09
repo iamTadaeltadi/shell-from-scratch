@@ -19,6 +19,7 @@ class Shell:
         self.exported = set(environ)
         self.status = 0
         self.interactive = False
+        self.last_background = None
         self.history = History()
         self.jobs = JobTable()
 

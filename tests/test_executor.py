@@ -180,3 +180,74 @@ class PipelineTests(ShellCase):
         before = len(os.listdir("/dev/fd"))
         self.sh("echo a | cat | cat | cat")
         self.assertEqual(len(os.listdir("/dev/fd")), before)
+
+
+class AndOrTests(ShellCase):
+    def test_and_runs_the_right_side_on_success(self):
+        self.assertEqual(self.sh("sh -c 'exit 0' && echo yes"), (0, "yes\n", ""))
+        self.assertEqual(self.sh("sh -c 'exit 2' && echo no"), (2, "", ""))
+
+    def test_or_runs_the_right_side_on_failure(self):
+        self.assertEqual(self.sh("sh -c 'exit 2' || echo recovered"), (0, "recovered\n", ""))
+        self.assertEqual(self.sh("sh -c 'exit 0' || echo no"), (0, "", ""))
+
+    def test_chains_are_evaluated_left_to_right(self):
+        self.assertEqual(self.sh("sh -c 'exit 1' && echo a || echo b")[1], "b\n")
+        self.assertEqual(self.sh("sh -c 'exit 0' || echo a && echo b")[1], "b\n")
+        self.assertEqual(self.sh("sh -c 'exit 1' || sh -c 'exit 1' || echo c")[1], "c\n")
+
+    def test_pipeline_status_feeds_the_list(self):
+        self.assertEqual(self.sh("echo a | sh -c 'cat >/dev/null; exit 1' || echo failed")[1], "failed\n")
+
+
+class BackgroundTests(ShellCase):
+    def finish(self, number=1):
+        job = self.shell.jobs.jobs[number]
+        return self.shell.jobs.wait(job)
+
+    def test_background_command_becomes_a_job(self):
+        self.assertEqual(self.sh("sleep 0.05 &"), (0, "", ""))
+        job = self.shell.jobs.jobs[1]
+        self.assertEqual(job.command, "sleep 0.05")
+        self.assertEqual(self.shell.last_background, job.pid)
+        self.assertEqual(self.finish(), 0)
+
+    def test_the_shell_does_not_wait(self):
+        self.assertEqual(self.sh("sleep 5 & echo next")[1], "next\n")
+        job = self.shell.jobs.jobs[1]
+        self.assertTrue(job.running)
+        os.kill(job.pid, 15)
+        self.assertEqual(self.finish(), 143)
+
+    def test_job_number_and_pid_are_announced_when_interactive(self):
+        self.shell.interactive = True
+        status, output, error = self.sh("sleep 0.05 &")
+        self.assertEqual(error, "[1] %d\n" % self.shell.jobs.jobs[1].pid)
+        self.finish()
+
+    def test_background_output_and_status(self):
+        self.sh("sh -c 'echo done > out.txt; exit 3' &")
+        self.assertEqual(self.finish(), 3)
+        self.assertEqual(self.read_file("out.txt"), "done\n")
+
+    def test_background_pipeline_and_list(self):
+        self.sh("echo a | cat > one.txt & sh -c 'exit 1' || echo b > two.txt &")
+        self.assertEqual((self.finish(1), self.finish(2)), (0, 0))
+        self.assertEqual((self.read_file("one.txt"), self.read_file("two.txt")), ("a\n", "b\n"))
+
+    def test_background_builtin_runs_in_a_subshell(self):
+        os.mkdir(self.path("inner"))
+        self.sh("cd inner &")
+        self.finish()
+        self.assertEqual(os.getcwd(), self.root)
+
+    def test_stdin_is_detached_when_not_interactive(self):
+        self.sh("cat > out.txt &", stdin="secret\n")
+        self.finish()
+        self.assertEqual(self.read_file("out.txt"), "")
+
+    def test_jobs_lists_background_commands(self):
+        self.sh("sleep 5 &")
+        self.assertEqual(self.sh("jobs")[1], "[1]+  Running                 sleep 5 &\n")
+        os.kill(self.shell.jobs.jobs[1].pid, 15)
+        self.finish()

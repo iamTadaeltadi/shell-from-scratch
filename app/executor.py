@@ -4,7 +4,7 @@ from app.builtins.registry import BUILTINS
 from app.errors import ShellError
 from app.expand import expand_single, expand_words
 from app.jobs import JobTable
-from app.nodes import Pipeline, Sequence, Simple
+from app.nodes import AndOr, Pipeline, Sequence, Simple
 from app.output import err
 from app.paths import find_program
 from app.process import fork_child, wait_for
@@ -14,16 +14,57 @@ from app.redirect import Redirector, redirected
 class Executor:
     def __init__(self, shell):
         self.shell = shell
-        self.handlers = {Sequence: self._sequence, Pipeline: self._pipeline, Simple: self._simple}
+        self.handlers = {
+            Sequence: self._sequence,
+            AndOr: self._and_or,
+            Pipeline: self._pipeline,
+            Simple: self._simple,
+        }
 
     def run(self, node, replace=False):
         return self.handlers[type(node)](node, replace)
 
     def _sequence(self, node, replace):
         status = self.shell.status
-        for item, background in node.items:
-            status = self.run(item)
+        for index, (item, background) in enumerate(node.items):
+            if background:
+                status = self._background(item, node.texts[index] if node.texts else "")
+            else:
+                status = self.run(item)
             self.shell.status = status
+        return status
+
+    def _background(self, node, text):
+        shell = self.shell
+        interactive = shell.interactive
+        pid = fork_child(lambda: self._background_child(node, interactive))
+        if interactive:
+            try:
+                os.setpgid(pid, pid)
+            except OSError:
+                pass
+        job = shell.jobs.add(pid, text)
+        shell.last_background = pid
+        if interactive:
+            err("[%d] %d\n" % (job.number, pid))
+        return 0
+
+    def _background_child(self, node, interactive):
+        if interactive:
+            os.setpgid(0, 0)
+        else:
+            null = os.open(os.devnull, os.O_RDONLY)
+            os.dup2(null, 0)
+            os.close(null)
+        self._enter_subshell()
+        return self.run(node, replace=True)
+
+    def _and_or(self, node, replace):
+        status = self.run(node.first)
+        for operator, pipeline in node.rest:
+            self.shell.status = status
+            if (operator == "&&") == (status == 0):
+                status = self.run(pipeline)
         return status
 
     def _pipeline(self, node, replace):
