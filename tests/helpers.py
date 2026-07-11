@@ -16,7 +16,7 @@ class ShellProcessCase(unittest.TestCase):
 
     def run_shell(self, *lines, env=None):
         return subprocess.run(
-            [sys.executable, "-m", "app.main"],
+            [sys.executable, "-m", "app.main", "-i"],
             input="".join(line + "\n" for line in lines),
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
