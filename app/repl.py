@@ -1,0 +1,51 @@
+from app.errors import ExitShell, IncompleteInput, ShellSyntaxError
+from app.output import err, out
+from app.parser import parse
+
+PRIMARY_PROMPT = "$ "
+CONTINUATION_PROMPT = "> "
+
+
+def is_complete(source):
+    try:
+        parse(source)
+    except IncompleteInput:
+        return False
+    except ShellSyntaxError:
+        return True
+    return True
+
+
+class Repl:
+    def __init__(self, shell, read=input):
+        self.shell = shell
+        self.read = read
+
+    def run(self):
+        shell = self.shell
+        while True:
+            for line in shell.jobs.notifications():
+                err(line + "\n")
+            try:
+                source = self._read_command()
+            except EOFError:
+                break
+            except KeyboardInterrupt:
+                out("\n")
+                continue
+            shell.history.add(source)
+            try:
+                shell.run(source)
+            except ExitShell as request:
+                shell.status = request.status
+                break
+        return shell.status
+
+    def _read_command(self):
+        source = self.read(PRIMARY_PROMPT)
+        while not is_complete(source):
+            try:
+                source += "\n" + self.read(CONTINUATION_PROMPT)
+            except EOFError:
+                break
+        return source
