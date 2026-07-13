@@ -3,6 +3,8 @@ import readline
 import sys
 
 from app.completion import Completer
+from app.errors import ExitShell
+from app.output import err
 from app.repl import Repl
 from app.shell import Shell
 
@@ -25,9 +27,25 @@ def interactive_session(shell):
     return status
 
 
+def dispatch(shell, argv):
+    interactive = sys.stdin.isatty()
+    if argv and argv[0] == "-i":
+        interactive = True
+        argv = argv[1:]
+    if argv and argv[0] == "-c":
+        if len(argv) < 2:
+            err("%s: -c: option requires an argument\n" % shell.name)
+            return 2
+        return shell.run(argv[1])
+    return interactive_session(shell)
+
+
 def main(argv=None):
     shell = Shell()
-    return interactive_session(shell)
+    try:
+        return dispatch(shell, list(sys.argv[1:] if argv is None else argv))
+    except ExitShell as request:
+        return request.status
 
 
 if __name__ == "__main__":

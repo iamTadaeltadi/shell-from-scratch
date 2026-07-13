@@ -42,3 +42,14 @@ class ShellProcessCase(unittest.TestCase):
     def read_file(self, name):
         with open(self.path(name)) as handle:
             return handle.read()
+
+    def run_main(self, *args, stdin="", env=None):
+        return subprocess.run(
+            [sys.executable, "-m", "app.main", *args],
+            input=stdin,
+            capture_output=True,
+            text=True,
+            cwd=self.cwd,
+            env=dict(self.env, **(env or {})),
+            timeout=30,
+        )
