@@ -49,3 +49,18 @@ class Repl:
             except EOFError:
                 break
         return source
+
+
+def run_stream(shell, read_line):
+    pending = ""
+    while True:
+        line = read_line()
+        if not line:
+            break
+        pending += line
+        if is_complete(pending):
+            shell.run(pending)
+            pending = ""
+    if pending.strip():
+        shell.run(pending)
+    return shell.status

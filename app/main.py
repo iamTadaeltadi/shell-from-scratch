@@ -5,7 +5,7 @@ import sys
 from app.completion import Completer
 from app.errors import ExitShell
 from app.output import err
-from app.repl import Repl
+from app.repl import Repl, run_stream
 from app.shell import Shell
 
 
@@ -27,6 +27,18 @@ def interactive_session(shell):
     return status
 
 
+def read_stdin_line():
+    chunks = []
+    while True:
+        byte = os.read(0, 1)
+        if not byte:
+            break
+        chunks.append(byte)
+        if byte == b"\n":
+            break
+    return b"".join(chunks).decode("utf-8", "surrogateescape")
+
+
 def dispatch(shell, argv):
     interactive = sys.stdin.isatty()
     if argv and argv[0] == "-i":
@@ -37,7 +49,9 @@ def dispatch(shell, argv):
             err("%s: -c: option requires an argument\n" % shell.name)
             return 2
         return shell.run(argv[1])
-    return interactive_session(shell)
+    if interactive:
+        return interactive_session(shell)
+    return run_stream(shell, read_stdin_line)
 
 
 def main(argv=None):
