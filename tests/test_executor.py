@@ -251,3 +251,18 @@ class BackgroundTests(ShellCase):
         self.assertEqual(self.sh("jobs")[1], "[1]+  Running                 sleep 5 &\n")
         os.kill(self.shell.jobs.jobs[1].pid, 15)
         self.finish()
+
+
+class VariableExecutionTests(ShellCase):
+    def test_variables_reach_commands_and_redirect_targets(self):
+        self.shell.set("WHO", "there")
+        self.shell.set("TARGET", "out.txt")
+        self.assertEqual(self.sh("echo hi $WHO > $TARGET")[1], "")
+        self.assertEqual(self.read_file("out.txt"), "hi there\n")
+
+    def test_command_name_can_come_from_a_variable(self):
+        self.shell.set("CMD", "echo")
+        self.assertEqual(self.sh("$CMD works")[1], "works\n")
+
+    def test_expansion_errors_stop_the_command(self):
+        self.assertEqual(self.sh("echo ${a.b}; echo next"), (0, "next\n", "${a.b}: bad substitution\n"))

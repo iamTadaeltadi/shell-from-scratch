@@ -40,3 +40,52 @@ class TildeTests(ExpansionCase):
     def test_named_user(self):
         self.assertEqual(self.words("echo ~root"), ["echo", os.path.expanduser("~root")])
         self.assertEqual(self.words("echo ~no_such_user_here/x"), ["echo", "~no_such_user_here/x"])
+
+
+class VariableTests(ExpansionCase):
+    def setUp(self):
+        super().setUp()
+        self.shell.set("NAME", "world")
+        self.shell.set("EMPTY", "")
+
+    def test_plain_and_braced_forms(self):
+        self.assertEqual(self.words("echo $NAME ${NAME}"), ["echo", "world", "world"])
+
+    def test_variable_inside_a_word(self):
+        self.assertEqual(self.words("echo pre$NAME/post ${NAME}s $NAME-$NAME"), ["echo", "preworld/post", "worlds", "world-world"])
+
+    def test_name_ends_at_the_first_other_character(self):
+        self.shell.set("NAMES", "many")
+        self.assertEqual(self.words("echo $NAMES $NAME.S"), ["echo", "many", "world.S"])
+
+    def test_double_quotes_expand_and_single_quotes_do_not(self):
+        self.assertEqual(self.words("echo \"hi $NAME\" 'hi $NAME'"), ["echo", "hi world", "hi $NAME"])
+
+    def test_escaped_dollar_is_literal(self):
+        self.assertEqual(self.words('echo \\$NAME "\\$NAME"'), ["echo", "$NAME", "$NAME"])
+
+    def test_unset_variable_expands_to_nothing(self):
+        self.assertEqual(self.words("echo a$MISSING-b"), ["echo", "a-b"])
+
+    def test_empty_unquoted_expansion_is_dropped(self):
+        self.assertEqual(self.words("echo $MISSING $EMPTY end"), ["echo", "end"])
+
+    def test_empty_quoted_expansion_is_kept(self):
+        self.assertEqual(self.words('echo "$MISSING" "$EMPTY" end'), ["echo", "", "", "end"])
+
+    def test_lone_dollar_is_literal(self):
+        self.assertEqual(self.words("echo $ a$ $/x \"$\""), ["echo", "$", "a$", "$/x", "$"])
+
+    def test_bad_substitution(self):
+        from app.errors import ShellError
+
+        with self.assertRaises(ShellError) as caught:
+            self.words("echo ${NAME")
+        self.assertEqual(caught.exception.message, "${NAME: bad substitution")
+        with self.assertRaises(ShellError) as caught:
+            self.words("echo ${a.b}")
+        self.assertEqual(caught.exception.message, "${a.b}: bad substitution")
+
+    def test_expansion_in_a_single_value(self):
+        ((node, _),) = parse("$NAME/'$NAME'").items
+        self.assertEqual(expand_single(self.shell, node.words[0]), "world/$NAME")
