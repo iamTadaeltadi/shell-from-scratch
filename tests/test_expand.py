@@ -89,3 +89,17 @@ class VariableTests(ExpansionCase):
     def test_expansion_in_a_single_value(self):
         ((node, _),) = parse("$NAME/'$NAME'").items
         self.assertEqual(expand_single(self.shell, node.words[0]), "world/$NAME")
+
+
+class SpecialParameterTests(ExpansionCase):
+    def test_last_status(self):
+        self.shell.status = 42
+        self.assertEqual(self.words("echo $? ${?} \"$?\""), ["echo", "42", "42", "42"])
+
+    def test_shell_pid_and_name(self):
+        self.assertEqual(self.words("echo $$ $0"), ["echo", str(os.getpid()), "shell"])
+
+    def test_last_background_pid(self):
+        self.assertEqual(self.words("echo [$!]"), ["echo", "[]"])
+        self.shell.last_background = 4321
+        self.assertEqual(self.words("echo $!"), ["echo", "4321"])

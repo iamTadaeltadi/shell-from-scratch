@@ -15,6 +15,7 @@ class Shell:
     def __init__(self, environ=None, name="shell"):
         environ = dict(os.environ if environ is None else environ)
         self.name = name
+        self.pid = os.getpid()
         self.variables = dict(environ)
         self.exported = set(environ)
         self.status = 0

@@ -266,3 +266,19 @@ class VariableExecutionTests(ShellCase):
 
     def test_expansion_errors_stop_the_command(self):
         self.assertEqual(self.sh("echo ${a.b}; echo next"), (0, "next\n", "${a.b}: bad substitution\n"))
+
+
+class StatusParameterTests(ShellCase):
+    def test_status_of_the_previous_command(self):
+        self.assertEqual(self.sh("sh -c 'exit 3'; echo $?; echo $?")[1], "3\n0\n")
+
+    def test_status_inside_and_or_lists(self):
+        self.assertEqual(self.sh("sh -c 'exit 2' || echo failed with $?")[1], "failed with 2\n")
+
+    def test_pid_stays_the_same_in_a_pipeline(self):
+        self.assertEqual(self.sh("echo $$ | cat")[1], "%d\n" % os.getpid())
+
+    def test_background_pid(self):
+        self.sh("sleep 0.05 &")
+        self.assertEqual(self.sh("echo $!")[1], "%d\n" % self.shell.jobs.jobs[1].pid)
+        self.shell.jobs.wait(self.shell.jobs.jobs[1])

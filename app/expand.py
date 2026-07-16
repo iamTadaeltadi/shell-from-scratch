@@ -4,6 +4,7 @@ import re
 from app.errors import ShellError
 
 NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+SPECIAL = "?$!0"
 
 
 def split_tilde(shell, text):
@@ -98,15 +99,26 @@ class Expander:
         match = NAME.match(text, at + 1)
         if match:
             return self.parameter(match.group()), match.end()
+        if text[at + 1 : at + 2] and text[at + 1] in SPECIAL:
+            return self.parameter(text[at + 1]), at + 2
         return None
 
     def braced(self, expression):
-        if NAME.fullmatch(expression):
+        if NAME.fullmatch(expression) or (expression and expression in SPECIAL):
             return self.parameter(expression)
         raise ShellError("${%s}: bad substitution" % expression)
 
     def parameter(self, name):
-        return self.shell.get(name, "")
+        shell = self.shell
+        if name == "?":
+            return str(shell.status)
+        if name == "$":
+            return str(shell.pid)
+        if name == "!":
+            return "" if shell.last_background is None else str(shell.last_background)
+        if name == "0":
+            return shell.name
+        return shell.get(name, "")
 
 
 def expand_single(shell, word):
