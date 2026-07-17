@@ -103,3 +103,48 @@ class SpecialParameterTests(ExpansionCase):
         self.assertEqual(self.words("echo [$!]"), ["echo", "[]"])
         self.shell.last_background = 4321
         self.assertEqual(self.words("echo $!"), ["echo", "4321"])
+
+
+class FieldSplittingTests(ExpansionCase):
+    def test_unquoted_expansion_is_split_on_blanks(self):
+        self.shell.set("LIST", "  one two\tthree\n")
+        self.assertEqual(self.words("echo $LIST"), ["echo", "one", "two", "three"])
+
+    def test_quoted_expansion_is_one_field(self):
+        self.shell.set("LIST", "one  two")
+        self.assertEqual(self.words('echo "$LIST"'), ["echo", "one  two"])
+
+    def test_text_around_the_expansion_joins_the_edge_fields(self):
+        self.shell.set("LIST", "one two")
+        self.assertEqual(self.words("echo pre$LIST-post"), ["echo", "preone", "two-post"])
+
+    def test_edge_blanks_separate_from_neighbours(self):
+        self.shell.set("LIST", " mid ")
+        self.assertEqual(self.words("echo a${LIST}b"), ["echo", "a", "mid", "b"])
+
+    def test_blank_only_value_separates_neighbours(self):
+        self.shell.set("GAP", "   ")
+        self.assertEqual(self.words("echo a${GAP}b $GAP"), ["echo", "a", "b"])
+
+    def test_literal_text_is_never_split(self):
+        self.assertEqual(self.words("echo 'a b' c\\ d"), ["echo", "a b", "c d"])
+
+    def test_custom_separator_keeps_empty_fields(self):
+        self.shell.set("IFS", ":")
+        self.shell.set("ROW", "a::b c:")
+        self.assertEqual(self.words("echo $ROW"), ["echo", "a", "", "b c"])
+
+    def test_mixed_separators(self):
+        self.shell.set("IFS", ", ")
+        self.shell.set("ROW", " a , b,c  d ")
+        self.assertEqual(self.words("echo $ROW"), ["echo", "a", "b", "c", "d"])
+
+    def test_empty_ifs_disables_splitting(self):
+        self.shell.set("IFS", "")
+        self.shell.set("LIST", "one two")
+        self.assertEqual(self.words("echo $LIST"), ["echo", "one two"])
+
+    def test_single_values_are_not_split(self):
+        self.shell.set("LIST", "one two")
+        ((node, _),) = parse("$LIST").items
+        self.assertEqual(expand_single(self.shell, node.words[0]), "one two")

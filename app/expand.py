@@ -5,6 +5,7 @@ from app.errors import ShellError
 
 NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 SPECIAL = "?$!0"
+WHITESPACE = " \t\n"
 
 
 def split_tilde(shell, text):
@@ -25,6 +26,27 @@ def split_tilde(shell, text):
 def expand_tilde(shell, text):
     home, rest = split_tilde(shell, text)
     return home + rest
+
+
+def split_ifs(value, ifs):
+    space = "".join(char for char in ifs if char in WHITESPACE)
+    other = "".join(char for char in ifs if char not in WHITESPACE)
+    leading = bool(space) and value[:1] != "" and value[0] in space
+    trailing = bool(space) and value[-1:] != "" and value[-1] in space
+    stripped = value.strip(space) if space else value
+    if not stripped:
+        return [], leading, False
+    blank = "[%s]" % re.escape(space) if space else ""
+    if other:
+        pattern = "%s[%s]%s" % (blank + "*" if blank else "", re.escape(other), blank + "*" if blank else "")
+        if blank:
+            pattern += "|%s+" % blank
+    else:
+        pattern = blank + "+"
+    pieces = re.split(pattern, stripped)
+    if other and pieces[-1] == "":
+        pieces.pop()
+    return pieces, leading, trailing
 
 
 def matching_brace(text, start):
@@ -57,8 +79,26 @@ class Expander:
                 if home:
                     fields[-1].append((home, True))
             for value, expanded in self.scan(text):
-                fields[-1].append((value, part.quoted))
+                if expanded and split and not part.quoted:
+                    self.split_into(fields, value)
+                else:
+                    fields[-1].append((value, part.quoted))
         return self.finish(fields)
+
+    def split_into(self, fields, value):
+        ifs = self.shell.get("IFS", WHITESPACE)
+        if not ifs:
+            fields[-1].append((value, False))
+            return
+        pieces, leading, trailing = split_ifs(value, ifs)
+        if leading and fields[-1]:
+            fields.append([])
+        for index, piece in enumerate(pieces):
+            if index:
+                fields.append([])
+            fields[-1].append((piece, not piece))
+        if trailing and pieces:
+            fields.append([])
 
     def single(self, word):
         return "".join(self.fields(word, split=False))
