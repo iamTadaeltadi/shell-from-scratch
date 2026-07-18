@@ -148,3 +148,40 @@ class FieldSplittingTests(ExpansionCase):
         self.shell.set("LIST", "one two")
         ((node, _),) = parse("$LIST").items
         self.assertEqual(expand_single(self.shell, node.words[0]), "one two")
+
+
+class GlobTests(ExpansionCase):
+    def setUp(self):
+        super().setUp()
+        for name in ("a.txt", "b.txt", "c.md", ".hidden.txt", "sub/d.txt", "odd[1].txt"):
+            self.write_file(name, "")
+
+    def test_star(self):
+        self.assertEqual(self.words("ls *.txt"), ["ls", "a.txt", "b.txt", "odd[1].txt"])
+
+    def test_question_mark_and_class(self):
+        self.assertEqual(self.words("ls ?.md [ab].txt"), ["ls", "c.md", "a.txt", "b.txt"])
+
+    def test_directory_prefix(self):
+        self.assertEqual(self.words("ls sub/*"), ["ls", "sub/d.txt"])
+        self.assertEqual(self.words("ls */*.txt"), ["ls", "sub/d.txt"])
+
+    def test_hidden_files_need_an_explicit_dot(self):
+        self.assertEqual(self.words("ls .h*"), ["ls", ".hidden.txt"])
+
+    def test_no_match_keeps_the_pattern(self):
+        self.assertEqual(self.words("ls *.zip"), ["ls", "*.zip"])
+
+    def test_quoted_pattern_characters_are_literal(self):
+        self.assertEqual(self.words("ls '*.txt' \"*.md\" \\*.md"), ["ls", "*.txt", "*.md", "*.md"])
+
+    def test_quoted_part_inside_a_pattern(self):
+        self.assertEqual(self.words("ls 'odd[1]'.*"), ["ls", "odd[1].txt"])
+
+    def test_pattern_from_a_variable(self):
+        self.shell.set("PATTERN", "*.md")
+        self.assertEqual(self.words("ls $PATTERN \"$PATTERN\""), ["ls", "c.md", "*.md"])
+
+    def test_single_values_are_not_matched(self):
+        ((node, _),) = parse("*.md").items
+        self.assertEqual(expand_single(self.shell, node.words[0]), "*.md")

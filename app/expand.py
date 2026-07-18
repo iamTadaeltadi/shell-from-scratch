@@ -1,3 +1,4 @@
+import glob
 import os
 import re
 
@@ -6,6 +7,7 @@ from app.errors import ShellError
 NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 SPECIAL = "?$!0"
 WHITESPACE = " \t\n"
+GLOB = re.compile(r"[*?\[]")
 
 
 def split_tilde(shell, text):
@@ -83,7 +85,7 @@ class Expander:
                     self.split_into(fields, value)
                 else:
                     fields[-1].append((value, part.quoted))
-        return self.finish(fields)
+        return self.finish(fields, split)
 
     def split_into(self, fields, value):
         ifs = self.shell.get("IFS", WHITESPACE)
@@ -103,10 +105,16 @@ class Expander:
     def single(self, word):
         return "".join(self.fields(word, split=False))
 
-    def finish(self, fields):
+    def finish(self, fields, match_files):
         result = []
         for chunks in fields:
             text = "".join(piece for piece, _ in chunks)
+            if match_files and any(GLOB.search(piece) for piece, quoted in chunks if not quoted):
+                pattern = "".join(glob.escape(piece) if quoted else piece for piece, quoted in chunks)
+                matches = sorted(glob.glob(pattern))
+                if matches:
+                    result.extend(matches)
+                    continue
             if text or any(quoted for _, quoted in chunks):
                 result.append(text)
         return result
