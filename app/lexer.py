@@ -11,7 +11,7 @@ BLANKS = " \t"
 OPERATORS = ("&&", "||", ";;", "|", "&", ";", "(", ")")
 REDIRECTS = ("&>>", "&>", ">>", ">&", "<<<", "<&", ">", "<")
 WORD_BREAKS = BLANKS + "\n|&;()<>"
-SPECIAL = "'\"\\"
+SPECIAL = "'\"\\$`"
 DOUBLE_QUOTE_ESCAPES = '"\\$`'
 
 
@@ -117,6 +117,12 @@ class Lexer:
         if self._peek() == "\\":
             return self._escaped(parts)
         start = self.position
+        if self._peek() == "$" and self._peek(1) and self._peek(1) in "({":
+            self.position = self._substitution_end(start)
+        elif self._peek() == "`":
+            self.position = self._backtick_end(start)
+        else:
+            self.position += 1
         while self._peek() and not self._ends_word(self._peek()) and self._peek() not in SPECIAL:
             self.position += 1
         parts.append(Part(self.source[start : self.position]))
@@ -141,10 +147,70 @@ class Lexer:
                 parts.append(Part(self._peek(1), quoted=True, expand=False))
                 self.position += 2
                 start = self.position
+            elif self._peek() == "$" and self._peek(1) and self._peek(1) in "({":
+                self.position = self._substitution_end(self.position)
+            elif self._peek() == "`":
+                self.position = self._backtick_end(self.position)
             else:
                 self.position += 1
         parts.append(Part(self.source[start : self.position], quoted=True))
         self.position += 1
+
+    def _substitution_end(self, start):
+        opener = self.source[start + 1]
+        closer = ")" if opener == "(" else "}"
+        depth = 0
+        index = start + 1
+        while index < len(self.source):
+            char = self.source[index]
+            if char == "\\":
+                index += 2
+                continue
+            if char == "'":
+                index = self._find("'", index + 1) + 1
+                continue
+            if char == '"':
+                index = self._double_quote_end(index) + 1
+                continue
+            if char == opener:
+                depth += 1
+            elif char == closer:
+                depth -= 1
+                if depth == 0:
+                    return index + 1
+            index += 1
+        raise IncompleteInput("unexpected end of input while looking for matching `%s'" % closer)
+
+    def _double_quote_end(self, start):
+        index = start + 1
+        while index < len(self.source):
+            char = self.source[index]
+            if char == "\\":
+                index += 2
+            elif char == '"':
+                return index
+            elif char == "$" and self.source[index + 1 : index + 2] in ("(", "{"):
+                index = self._substitution_end(index)
+            else:
+                index += 1
+        raise IncompleteInput("unexpected end of input while looking for matching `\"'")
+
+    def _backtick_end(self, start):
+        index = start + 1
+        while index < len(self.source):
+            if self.source[index] == "\\":
+                index += 2
+            elif self.source[index] == "`":
+                return index + 1
+            else:
+                index += 1
+        raise IncompleteInput("unexpected end of input while looking for matching ``'")
+
+    def _find(self, char, start):
+        end = self.source.find(char, start)
+        if end < 0:
+            raise IncompleteInput("unexpected end of input while looking for matching `%s'" % char)
+        return end
 
     def _escaped(self, parts):
         following = self._peek(1)

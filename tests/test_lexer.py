@@ -238,3 +238,32 @@ class PositionTests(unittest.TestCase):
 
     def test_positions_do_not_affect_equality(self):
         self.assertEqual(tokenize("a")[0], tokenize("   a")[0])
+
+
+class SubstitutionTests(unittest.TestCase):
+    def test_braces_keep_blanks_and_quotes_in_one_word(self):
+        self.assertEqual(words("echo ${v:-a b} ${v:-'x y'}z"), ["echo", "${v:-a b}", "${v:-'x y'}z"])
+
+    def test_command_substitution_is_one_word(self):
+        self.assertEqual(words("echo $(ls -l | wc) end"), ["echo", "$(ls -l | wc)", "end"])
+        self.assertEqual(parts("$(a b)")[0], (Part("$(a b)"),))
+
+    def test_nested_substitutions(self):
+        self.assertEqual(words('echo $(echo "$(echo ")")") x'), ["echo", '$(echo "$(echo ")")")', "x"])
+        self.assertEqual(words("echo $((1 + (2 * 3)))"), ["echo", "$((1 + (2 * 3)))"])
+
+    def test_backticks(self):
+        self.assertEqual(words("echo `ls -l` end"), ["echo", "`ls -l`", "end"])
+
+    def test_substitution_inside_double_quotes(self):
+        self.assertEqual(words('echo "a $(echo "b c") d"'), ["echo", 'a $(echo "b c") d'])
+        self.assertEqual(words('echo "${v:-"x y"}"'), ["echo", '${v:-"x y"}'])
+
+    def test_lone_dollar(self):
+        self.assertEqual(words("echo $ a$b $"), ["echo", "$", "a$b", "$"])
+
+    def test_unterminated_substitutions(self):
+        for source in ("echo $(ls", "echo ${v", "echo `ls", 'echo "$(ls"', "echo $(echo 'x)"):
+            with self.subTest(source=source):
+                with self.assertRaises(IncompleteInput):
+                    tokenize(source)

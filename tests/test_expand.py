@@ -80,9 +80,6 @@ class VariableTests(ExpansionCase):
         from app.errors import ShellError
 
         with self.assertRaises(ShellError) as caught:
-            self.words("echo ${NAME")
-        self.assertEqual(caught.exception.message, "${NAME: bad substitution")
-        with self.assertRaises(ShellError) as caught:
             self.words("echo ${a.b}")
         self.assertEqual(caught.exception.message, "${a.b}: bad substitution")
 
