@@ -50,9 +50,10 @@ def merge(parts):
 
 
 class Lexer:
-    def __init__(self, source):
+    def __init__(self, source, breaks=WORD_BREAKS):
         self.source = source
         self.position = 0
+        self.breaks = breaks
 
     def tokenize(self):
         tokens = []
@@ -101,7 +102,13 @@ class Lexer:
         return None
 
     def _ends_word(self, char):
-        return char in WORD_BREAKS
+        return char in self.breaks
+
+    def text_parts(self):
+        parts = []
+        while self._peek():
+            self._read_part(parts)
+        return tuple(merge(parts))
 
     def _word(self):
         parts = []
@@ -225,3 +232,7 @@ def tokenize(source):
 
 def words(source):
     return ["".join(part.text for part in token.parts) for token in tokenize(source) if token.kind == WORD]
+
+
+def text_parts(source):
+    return Lexer(source, breaks="").text_parts()

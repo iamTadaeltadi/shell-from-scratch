@@ -3,10 +3,13 @@ import os
 import re
 
 from app.errors import ShellError
+from app.lexer import text_parts
+from app.nodes import Word
 
 NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 SPECIAL = "?$!0"
 WHITESPACE = " \t\n"
+OPERATORS = (":-", ":=", ":+", ":?", "-", "=", "+", "?")
 GLOB = re.compile(r"[*?\[]")
 
 
@@ -152,9 +155,47 @@ class Expander:
         return None
 
     def braced(self, expression):
-        if NAME.fullmatch(expression) or (expression and expression in SPECIAL):
-            return self.parameter(expression)
+        name = self.parameter_name(expression)
+        if name is None:
+            raise ShellError("${%s}: bad substitution" % expression)
+        rest = expression[len(name) :]
+        if not rest:
+            return self.parameter(name)
+        for operator in OPERATORS:
+            if rest.startswith(operator):
+                return self.operate(name, operator, rest[len(operator) :])
         raise ShellError("${%s}: bad substitution" % expression)
+
+    def parameter_name(self, expression):
+        match = NAME.match(expression)
+        if match:
+            return match.group()
+        if expression[:1] and expression[0] in SPECIAL:
+            return expression[0]
+        return None
+
+    def is_set(self, name):
+        return name in SPECIAL or name in self.shell.variables
+
+    def text(self, raw):
+        return self.single(Word(text_parts(raw)))
+
+    def operate(self, name, operator, word):
+        value = self.parameter(name) if self.is_set(name) else None
+        missing = value is None or (operator.startswith(":") and value == "")
+        kind = operator[-1]
+        if kind == "+":
+            return "" if missing else self.text(word)
+        if not missing:
+            return value
+        if kind == "-":
+            return self.text(word)
+        if kind == "=":
+            if not NAME.fullmatch(name):
+                raise ShellError("$%s: cannot assign in this way" % name)
+            self.shell.set(name, self.text(word))
+            return self.shell.get(name)
+        raise ShellError("%s: %s" % (name, self.text(word) or "parameter null or not set"))
 
     def parameter(self, name):
         shell = self.shell

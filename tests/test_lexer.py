@@ -1,7 +1,7 @@
 import unittest
 
 from app.errors import IncompleteInput, ShellSyntaxError
-from app.lexer import NEWLINE, OPERATOR, REDIRECT, WORD, Part, tokenize, words
+from app.lexer import NEWLINE, OPERATOR, REDIRECT, WORD, Part, text_parts, tokenize, words
 
 
 def parts(source):
@@ -267,3 +267,17 @@ class SubstitutionTests(unittest.TestCase):
             with self.subTest(source=source):
                 with self.assertRaises(IncompleteInput):
                     tokenize(source)
+
+
+class TextPartsTests(unittest.TestCase):
+    def test_blanks_and_operators_are_ordinary_text(self):
+        self.assertEqual(text_parts("a b | c"), (Part("a b | c"),))
+
+    def test_quotes_still_apply(self):
+        self.assertEqual(
+            text_parts("a 'b c' \"d\""),
+            (Part("a "), Part("b c", quoted=True, expand=False), Part(" "), Part("d", quoted=True)),
+        )
+
+    def test_empty_text(self):
+        self.assertEqual(text_parts(""), ())

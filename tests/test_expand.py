@@ -182,3 +182,52 @@ class GlobTests(ExpansionCase):
     def test_single_values_are_not_matched(self):
         ((node, _),) = parse("*.md").items
         self.assertEqual(expand_single(self.shell, node.words[0]), "*.md")
+
+
+class DefaultValueTests(ExpansionCase):
+    def setUp(self):
+        super().setUp()
+        self.shell.set("SET", "value")
+        self.shell.set("EMPTY", "")
+
+    def test_default_for_unset_or_empty(self):
+        self.assertEqual(self.words("echo ${SET:-x} ${EMPTY:-x} ${MISSING:-x}"), ["echo", "value", "x", "x"])
+
+    def test_default_without_colon_only_covers_unset(self):
+        self.assertEqual(self.words("echo [${EMPTY-x}] [${MISSING-x}]"), ["echo", "[]", "[x]"])
+
+    def test_default_word_is_expanded(self):
+        self.assertEqual(self.words("echo ${MISSING:-$SET/~} ${MISSING:-'$SET'}"), ["echo", "value/~", "$SET"])
+
+    def test_default_does_not_assign(self):
+        self.words("echo ${MISSING:-x}")
+        self.assertIsNone(self.shell.get("MISSING"))
+
+    def test_assign_default(self):
+        self.assertEqual(self.words("echo ${MISSING:=fresh} $MISSING ${EMPTY=kept}"), ["echo", "fresh", "fresh"])
+        self.assertEqual(self.shell.get("MISSING"), "fresh")
+        self.assertEqual(self.shell.get("EMPTY"), "")
+
+    def test_alternate_value(self):
+        self.assertEqual(self.words("echo [${SET:+alt}] [${EMPTY:+alt}] [${EMPTY+alt}] [${MISSING+alt}]"), ["echo", "[alt]", "[]", "[alt]", "[]"])
+
+    def test_error_when_missing(self):
+        from app.errors import ShellError
+
+        self.assertEqual(self.words("echo ${SET:?gone}"), ["echo", "value"])
+        with self.assertRaises(ShellError) as caught:
+            self.words("echo ${MISSING:?not configured}")
+        self.assertEqual(caught.exception.message, "MISSING: not configured")
+        with self.assertRaises(ShellError) as caught:
+            self.words("echo ${EMPTY:?}")
+        self.assertEqual(caught.exception.message, "EMPTY: parameter null or not set")
+
+    def test_special_parameters_work_with_operators(self):
+        self.assertEqual(self.words("echo ${?:-x} ${!:-none}"), ["echo", "0", "none"])
+
+    def test_default_with_blanks(self):
+        self.assertEqual(self.words('echo "${MISSING:-two words}" ${MISSING:-two words}'), ["echo", "two words", "two", "words"])
+
+    def test_unquoted_default_is_split(self):
+        self.shell.set("LIST", "a b")
+        self.assertEqual(self.words("echo ${MISSING:-$LIST}"), ["echo", "a", "b"])
