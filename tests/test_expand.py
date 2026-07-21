@@ -231,3 +231,32 @@ class DefaultValueTests(ExpansionCase):
     def test_unquoted_default_is_split(self):
         self.shell.set("LIST", "a b")
         self.assertEqual(self.words("echo ${MISSING:-$LIST}"), ["echo", "a", "b"])
+
+
+class LengthAndTrimTests(ExpansionCase):
+    def setUp(self):
+        super().setUp()
+        self.shell.set("FILE", "/srv/data/archive.tar.gz")
+
+    def test_length(self):
+        self.shell.set("EMPTY", "")
+        self.assertEqual(self.words("echo ${#FILE} ${#EMPTY} ${#MISSING}"), ["echo", "24", "0", "0"])
+
+    def test_shortest_and_longest_prefix(self):
+        self.assertEqual(self.words("echo ${FILE#*/} ${FILE##*/}"), ["echo", "srv/data/archive.tar.gz", "archive.tar.gz"])
+
+    def test_shortest_and_longest_suffix(self):
+        self.assertEqual(self.words("echo ${FILE%.*} ${FILE%%.*}"), ["echo", "/srv/data/archive.tar", "/srv/data/archive"])
+
+    def test_directory_and_base_name_idioms(self):
+        self.assertEqual(self.words("echo ${FILE%/*} ${FILE##*/}"), ["echo", "/srv/data", "archive.tar.gz"])
+
+    def test_no_match_leaves_the_value(self):
+        self.assertEqual(self.words("echo ${FILE#nope} ${FILE%nope}"), ["echo", self.shell.get("FILE"), self.shell.get("FILE")])
+
+    def test_literal_and_variable_patterns(self):
+        self.shell.set("EXT", ".gz")
+        self.assertEqual(self.words("echo ${FILE%$EXT} ${FILE#/srv}"), ["echo", "/srv/data/archive.tar", "/data/archive.tar.gz"])
+
+    def test_unset_value(self):
+        self.assertEqual(self.words("echo [${MISSING#a}] [${MISSING%%a}]"), ["echo", "[]", "[]"])

@@ -1,3 +1,4 @@
+import fnmatch
 import glob
 import os
 import re
@@ -9,7 +10,7 @@ from app.nodes import Word
 NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 SPECIAL = "?$!0"
 WHITESPACE = " \t\n"
-OPERATORS = (":-", ":=", ":+", ":?", "-", "=", "+", "?")
+OPERATORS = (":-", ":=", ":+", ":?", "-", "=", "+", "?", "##", "#", "%%", "%")
 GLOB = re.compile(r"[*?\[]")
 
 
@@ -52,6 +53,19 @@ def split_ifs(value, ifs):
     if other and pieces[-1] == "":
         pieces.pop()
     return pieces, leading, trailing
+
+
+def trim(value, pattern, operator):
+    matcher = re.compile(fnmatch.translate(pattern))
+    lengths = range(len(value) + 1)
+    if len(operator) == 2:
+        lengths = reversed(lengths)
+    for length in lengths:
+        if operator[0] == "#" and matcher.match(value[:length]):
+            return value[length:]
+        if operator[0] == "%" and matcher.match(value[len(value) - length :]):
+            return value[: len(value) - length]
+    return value
 
 
 def matching_brace(text, start):
@@ -155,6 +169,8 @@ class Expander:
         return None
 
     def braced(self, expression):
+        if len(expression) > 1 and expression[0] == "#" and self.parameter_name(expression[1:]) == expression[1:]:
+            return str(len(self.parameter(expression[1:])))
         name = self.parameter_name(expression)
         if name is None:
             raise ShellError("${%s}: bad substitution" % expression)
@@ -182,6 +198,8 @@ class Expander:
 
     def operate(self, name, operator, word):
         value = self.parameter(name) if self.is_set(name) else None
+        if operator[0] in "#%":
+            return trim(value or "", self.text(word), operator)
         missing = value is None or (operator.startswith(":") and value == "")
         kind = operator[-1]
         if kind == "+":
