@@ -68,6 +68,51 @@ def trim(value, pattern, operator):
     return value
 
 
+def pattern_regex(pattern):
+    translated = fnmatch.translate(pattern)
+    for anchor in ("\\Z", "\\z"):
+        if translated.endswith(anchor):
+            return translated[: -len(anchor)]
+    return translated
+
+
+def replace(value, spec):
+    everything = spec.startswith("/")
+    anchor = spec[:1] if spec[:1] in "#%" else ""
+    pattern, _, replacement = spec[1 if everything or anchor else 0 :].partition("/")
+    if not pattern:
+        return value
+    regex = pattern_regex(pattern)
+    if anchor == "#":
+        regex = "\\A" + regex
+    elif anchor == "%":
+        regex = regex + "\\Z"
+    return re.sub(regex, lambda match: replacement, value, count=0 if everything else 1)
+
+
+def substring(value, spec):
+    offset_text, colon, length_text = spec.partition(":")
+    try:
+        offset = int(offset_text.strip() or "0")
+        length = int(length_text.strip()) if colon else None
+    except ValueError:
+        raise ShellError("%s: substring expression is not a number" % spec.strip())
+    if offset < 0:
+        offset = max(len(value) + offset, 0)
+    if length is None:
+        return value[offset:]
+    if length < 0:
+        return value[offset : len(value) + length]
+    return value[offset : offset + length]
+
+
+def change_case(value, operator):
+    convert = str.upper if operator[0] == "^" else str.lower
+    if len(operator) == 2:
+        return convert(value)
+    return convert(value[:1]) + value[1:]
+
+
 def matching_brace(text, start):
     depth = 0
     for index in range(start, len(text)):
@@ -180,6 +225,13 @@ class Expander:
         for operator in OPERATORS:
             if rest.startswith(operator):
                 return self.operate(name, operator, rest[len(operator) :])
+        value = self.parameter(name)
+        if rest in ("^", "^^", ",", ",,"):
+            return change_case(value, rest)
+        if rest.startswith("/"):
+            return replace(value, self.text(rest[1:]))
+        if rest.startswith(":"):
+            return substring(value, self.text(rest[1:]))
         raise ShellError("${%s}: bad substitution" % expression)
 
     def parameter_name(self, expression):

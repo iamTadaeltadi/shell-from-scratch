@@ -260,3 +260,61 @@ class LengthAndTrimTests(ExpansionCase):
 
     def test_unset_value(self):
         self.assertEqual(self.words("echo [${MISSING#a}] [${MISSING%%a}]"), ["echo", "[]", "[]"])
+
+
+class SubstringTests(ExpansionCase):
+    def setUp(self):
+        super().setUp()
+        self.shell.set("WORD", "abcdefgh")
+
+    def test_offset(self):
+        self.assertEqual(self.words("echo ${WORD:2} ${WORD:0} ${WORD:20}"), ["echo", "cdefgh", "abcdefgh"])
+
+    def test_offset_and_length(self):
+        self.assertEqual(self.words("echo ${WORD:2:3} ${WORD:0:1} ${WORD:6:10}"), ["echo", "cde", "a", "gh"])
+
+    def test_negative_offset_needs_a_blank(self):
+        self.assertEqual(self.words("echo ${WORD: -3} ${WORD: -3:2}"), ["echo", "fgh", "fg"])
+
+    def test_negative_length_counts_from_the_end(self):
+        self.assertEqual(self.words("echo ${WORD:1:-1}"), ["echo", "bcdefg"])
+
+    def test_offset_from_a_variable(self):
+        self.shell.set("N", "4")
+        self.assertEqual(self.words("echo ${WORD:$N}"), ["echo", "efgh"])
+
+    def test_bad_offset(self):
+        from app.errors import ShellError
+
+        with self.assertRaises(ShellError):
+            self.words("echo ${WORD:x}")
+
+
+class ReplacementTests(ExpansionCase):
+    def setUp(self):
+        super().setUp()
+        self.shell.set("PATHS", "/usr/bin:/usr/local/bin")
+
+    def test_first_and_all(self):
+        self.assertEqual(self.words("echo ${PATHS/usr/opt} ${PATHS//usr/opt}"), ["echo", "/opt/bin:/usr/local/bin", "/opt/bin:/opt/local/bin"])
+
+    def test_delete_when_no_replacement(self):
+        self.assertEqual(self.words("echo ${PATHS//usr} ${PATHS/:*}"), ["echo", "//bin://local/bin", "/usr/bin"])
+
+    def test_patterns(self):
+        self.shell.set("FILE", "photo.jpeg")
+        self.assertEqual(self.words("echo ${FILE/.*/.png} ${FILE//[aeiou]/_}"), ["echo", "photo.png", "ph_t_.jp_g"])
+
+    def test_anchored_at_start_or_end(self):
+        self.shell.set("TEXT", "aXa")
+        self.assertEqual(self.words("echo ${TEXT/#a/b} ${TEXT/%a/b} ${TEXT/#X/b}"), ["echo", "bXa", "aXb", "aXa"])
+
+    def test_replacement_is_literal(self):
+        self.shell.set("TEXT", "a.b")
+        self.assertEqual(self.words("echo ${TEXT/./\\\\1}"), ["echo", "a\\1b"])
+
+
+class CaseChangeTests(ExpansionCase):
+    def test_upper_and_lower(self):
+        self.shell.set("WORD", "hello World")
+        self.assertEqual(self.words('echo "${WORD^}" "${WORD^^}" "${WORD,,}" "${WORD,}"'), ["echo", "Hello World", "HELLO WORLD", "hello world", "hello World"])
