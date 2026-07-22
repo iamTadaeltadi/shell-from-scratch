@@ -4,13 +4,16 @@ import os
 import re
 
 from app.errors import ShellError
-from app.lexer import text_parts
+from app.lexer import Lexer, text_parts
 from app.nodes import Word
+from app.process import fork_child, wait_for
 
 NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 SPECIAL = "?$!0"
 WHITESPACE = " \t\n"
 OPERATORS = (":-", ":=", ":+", ":?", "-", "=", "+", "?", "##", "#", "%%", "%")
+SUBSTITUTION = re.compile(r"[$`]")
+BACKTICK_ESCAPE = re.compile(r"\\([$`\\])")
 GLOB = re.compile(r"[*?\[]")
 
 
@@ -128,6 +131,7 @@ def matching_brace(text, start):
 class Expander:
     def __init__(self, shell):
         self.shell = shell
+        self.status = None
 
     def fields(self, word, split=True):
         fields = [[]]
@@ -186,10 +190,11 @@ class Expander:
         literal = 0
         position = 0
         while True:
-            dollar = text.find("$", position)
-            if dollar < 0:
+            match = SUBSTITUTION.search(text, position)
+            if match is None:
                 break
-            found = self.dollar(text, dollar)
+            dollar = match.start()
+            found = self.backtick(text, dollar) if match.group() == "`" else self.dollar(text, dollar)
             if found is None:
                 position = dollar + 1
                 continue
@@ -202,7 +207,35 @@ class Expander:
             segments.append((text[literal:], False))
         return segments
 
+    def backtick(self, text, at):
+        end = Lexer(text)._backtick_end(at)
+        return self.command_output(BACKTICK_ESCAPE.sub(r"\1", text[at + 1 : end - 1])), end
+
+    def command_output(self, source):
+        read_end, write_end = os.pipe()
+        pid = fork_child(lambda: self._capture(source, read_end, write_end))
+        os.close(write_end)
+        chunks = []
+        while True:
+            data = os.read(read_end, 65536)
+            if not data:
+                break
+            chunks.append(data)
+        os.close(read_end)
+        self.status = wait_for(pid)
+        return b"".join(chunks).decode("utf-8", "surrogateescape").rstrip("\n")
+
+    def _capture(self, source, read_end, write_end):
+        os.dup2(write_end, 1)
+        os.close(read_end)
+        os.close(write_end)
+        self.shell.enter_subshell()
+        return self.shell.run(source)
+
     def dollar(self, text, at):
+        if text.startswith("(", at + 1):
+            end = Lexer(text)._substitution_end(at)
+            return self.command_output(text[at + 2 : end - 1]), end
         if text.startswith("{", at + 1):
             end = matching_brace(text, at + 1)
             return self.braced(text[at + 2 : end]), end + 1

@@ -318,3 +318,51 @@ class CaseChangeTests(ExpansionCase):
     def test_upper_and_lower(self):
         self.shell.set("WORD", "hello World")
         self.assertEqual(self.words('echo "${WORD^}" "${WORD^^}" "${WORD,,}" "${WORD,}"'), ["echo", "Hello World", "HELLO WORLD", "hello world", "hello World"])
+
+
+class CommandSubstitutionTests(ExpansionCase):
+    def test_output_replaces_the_substitution(self):
+        self.assertEqual(self.words("echo $(echo inner) end"), ["echo", "inner", "end"])
+
+    def test_trailing_newlines_are_removed(self):
+        self.assertEqual(self.words('echo "$(printf "a\\n\\nb\\n\\n\\n")"'), ["echo", "a\n\nb"])
+
+    def test_unquoted_output_is_split_and_quoted_is_not(self):
+        self.assertEqual(self.words("echo $(echo a  b)"), ["echo", "a", "b"])
+        self.assertEqual(self.words("echo \"$(echo 'a  b')\""), ["echo", "a  b"])
+
+    def test_substitution_inside_a_word(self):
+        self.assertEqual(self.words("echo pre-$(echo mid)-post"), ["echo", "pre-mid-post"])
+
+    def test_pipelines_and_quotes_inside(self):
+        self.write_file("lines.txt", "b\na\n")
+        self.assertEqual(self.words('echo "$(cat lines.txt | sort | head -n 1)"'), ["echo", "a"])
+        self.assertEqual(self.words("echo \"$(echo 'a )' \"b\")\""), ["echo", "a ) b"])
+
+    def test_nested(self):
+        self.assertEqual(self.words("echo $(echo $(echo deep))"), ["echo", "deep"])
+
+    def test_backticks(self):
+        self.shell.set("X", "value")
+        self.assertEqual(self.words("echo `echo old` \"`echo $X`\""), ["echo", "old", "value"])
+        self.assertEqual(self.words("echo `echo \\$X`"), ["echo", "value"])
+
+    def test_runs_in_a_subshell(self):
+        self.write_file("inner/x", "")
+        self.shell.set("V", "outer")
+        self.assertEqual(self.words("echo $(cd inner; pwd)"), ["echo", self.path("inner")])
+        self.assertEqual(os.getcwd(), self.root)
+
+    def test_sees_shell_variables(self):
+        self.shell.set("V", "visible")
+        self.assertEqual(self.words("echo $(echo $V)"), ["echo", "visible"])
+
+    def test_empty_output(self):
+        self.assertEqual(self.words("echo $(printf '') [$(printf '')]"), ["echo", "[]"])
+
+    def test_large_output(self):
+        self.write_file("big.txt", "x" * 200000)
+        self.assertEqual(len(self.words('echo "$(cat big.txt)"')[1]), 200000)
+
+    def test_exit_inside_only_leaves_the_substitution(self):
+        self.assertEqual(self.words("echo $(echo a; exit 3; echo b) c"), ["echo", "a", "c"])

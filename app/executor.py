@@ -3,7 +3,6 @@ import os
 from app.builtins.registry import BUILTINS
 from app.errors import ShellError
 from app.expand import expand_single, expand_words
-from app.jobs import JobTable
 from app.nodes import AndOr, Pipeline, Sequence, Simple
 from app.output import err
 from app.paths import find_program
@@ -56,7 +55,7 @@ class Executor:
             null = os.open(os.devnull, os.O_RDONLY)
             os.dup2(null, 0)
             os.close(null)
-        self._enter_subshell()
+        self.shell.enter_subshell()
         return self.run(node, replace=True)
 
     def _and_or(self, node, replace):
@@ -87,12 +86,8 @@ class Executor:
         for fd in (stdin, stdout, unused):
             if fd is not None:
                 os.close(fd)
-        self._enter_subshell()
+        self.shell.enter_subshell()
         return self.run(command, replace=True)
-
-    def _enter_subshell(self):
-        self.shell.jobs = JobTable()
-        self.shell.interactive = False
 
     def _simple(self, node, replace):
         shell = self.shell

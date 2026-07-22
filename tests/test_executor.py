@@ -282,3 +282,15 @@ class StatusParameterTests(ShellCase):
         self.sh("sleep 0.05 &")
         self.assertEqual(self.sh("echo $!")[1], "%d\n" % self.shell.jobs.jobs[1].pid)
         self.shell.jobs.wait(self.shell.jobs.jobs[1])
+
+
+class CommandSubstitutionExecutionTests(ShellCase):
+    def test_substitution_in_arguments_and_redirect_targets(self):
+        self.assertEqual(self.sh("echo today is $(echo fine) > $(echo out).txt")[1], "")
+        self.assertEqual(self.read_file("out.txt"), "today is fine\n")
+
+    def test_error_output_is_not_captured(self):
+        self.assertEqual(self.sh("echo [$(cd nope)]"), (0, "[]\n", "cd: nope: No such file or directory\n"))
+
+    def test_status_parameter_is_not_changed_by_a_substitution(self):
+        self.assertEqual(self.sh("sh -c 'exit 4'; echo $(echo x) $?")[1], "x 4\n")

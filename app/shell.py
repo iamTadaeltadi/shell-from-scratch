@@ -42,6 +42,10 @@ class Shell:
     def environment(self):
         return {name: self.variables[name] for name in self.exported if name in self.variables}
 
+    def enter_subshell(self):
+        self.jobs = JobTable()
+        self.interactive = False
+
     def run(self, source):
         from app.interpreter import run_source
 
