@@ -3,6 +3,7 @@ import glob
 import os
 import re
 
+from app.arithmetic import evaluate
 from app.errors import ShellError
 from app.lexer import Lexer, text_parts
 from app.nodes import Word
@@ -235,6 +236,9 @@ class Expander:
     def dollar(self, text, at):
         if text.startswith("(", at + 1):
             end = Lexer(text)._substitution_end(at)
+            if text.startswith("((", at + 1) and text.endswith("))", at, end):
+                expression = "".join(value for value, _ in self.scan(text[at + 3 : end - 2]))
+                return str(evaluate(self.shell, expression)), end
             return self.command_output(text[at + 2 : end - 1]), end
         if text.startswith("{", at + 1):
             end = matching_brace(text, at + 1)

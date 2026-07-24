@@ -366,3 +366,28 @@ class CommandSubstitutionTests(ExpansionCase):
 
     def test_exit_inside_only_leaves_the_substitution(self):
         self.assertEqual(self.words("echo $(echo a; exit 3; echo b) c"), ["echo", "a", "c"])
+
+
+class ArithmeticSubstitutionTests(ExpansionCase):
+    def test_result_replaces_the_expression(self):
+        self.assertEqual(self.words("echo $((1 + 2)) $(( 6*7 ))"), ["echo", "3", "42"])
+
+    def test_inside_words_and_quotes(self):
+        self.assertEqual(self.words('echo n=$((2 ** 8)) "total: $((10 / 3))"'), ["echo", "n=256", "total: 3"])
+
+    def test_variables_with_and_without_dollar(self):
+        self.shell.set("n", "5")
+        self.assertEqual(self.words("echo $((n * 2)) $(($n + 1)) $((${n}0 + 1))"), ["echo", "10", "6", "51"])
+
+    def test_nested_parentheses_and_substitutions(self):
+        self.assertEqual(self.words("echo $(((1 + 2) * (3 + 4))) $(($(echo 4) * 2))"), ["echo", "21", "8"])
+
+    def test_assignment_side_effect(self):
+        self.assertEqual(self.words("echo $((count = 3)) $((count++)) $count"), ["echo", "3", "3", "4"])
+
+    def test_errors(self):
+        from app.errors import ShellError
+
+        with self.assertRaises(ShellError) as caught:
+            self.words("echo $((1 / 0))")
+        self.assertEqual(caught.exception.message, "division by 0")
