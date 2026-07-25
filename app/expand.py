@@ -4,6 +4,7 @@ import os
 import re
 
 from app.arithmetic import evaluate
+from app.braces import expand_braces
 from app.errors import ShellError
 from app.lexer import Lexer, text_parts
 from app.nodes import Word
@@ -169,6 +170,9 @@ class Expander:
         if trailing and pieces:
             fields.append([])
 
+    def words(self, words):
+        return [field for word in words for expanded in expand_braces(word) for field in self.fields(expanded)]
+
     def single(self, word):
         return "".join(self.fields(word, split=False))
 
@@ -322,5 +326,4 @@ def expand_single(shell, word):
 
 
 def expand_words(shell, words):
-    expander = Expander(shell)
-    return [field for word in words for field in expander.fields(word)]
+    return Expander(shell).words(words)
