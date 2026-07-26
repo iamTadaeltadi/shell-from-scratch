@@ -17,6 +17,7 @@ class Redirect:
 class Simple:
     words: list
     redirects: list = field(default_factory=list)
+    assignments: list = field(default_factory=list)
 
 
 @dataclass

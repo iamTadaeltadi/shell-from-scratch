@@ -148,3 +148,35 @@ class SourceTextTests(unittest.TestCase):
 
     def test_text_spans_and_or_lists(self):
         self.assertEqual(parse("a && b || c\n").texts, ["a && b || c"])
+
+
+class AssignmentTests(unittest.TestCase):
+    def test_assignment_only(self):
+        node = one("NAME=value")
+        self.assertEqual(node.words, [])
+        self.assertEqual(node.assignments, [("NAME", word("value"))])
+
+    def test_several_assignments_before_a_command(self):
+        node = one("A=1 B=2 env")
+        self.assertEqual(node.assignments, [("A", word("1")), ("B", word("2"))])
+        self.assertEqual(node.words, [word("env")])
+
+    def test_assignment_after_the_command_name_is_an_argument(self):
+        node = one("echo A=1")
+        self.assertEqual(node.assignments, [])
+        self.assertEqual(node.words, [word("echo"), word("A=1")])
+
+    def test_empty_value(self):
+        self.assertEqual(one("A=").assignments, [("A", Word(()))])
+
+    def test_quoted_value_keeps_its_parts(self):
+        node = one("A='x y'z")
+        self.assertEqual(node.assignments, [("A", Word((Part("x y", quoted=True, expand=False), Part("z"))))])
+
+    def test_value_may_contain_equals(self):
+        self.assertEqual(one("A=b=c").assignments, [("A", word("b=c"))])
+
+    def test_quoted_or_invalid_names_are_commands(self):
+        for source in ("'A'=1", "1A=1", "A-B=1", "=1", "\\A=1"):
+            with self.subTest(source=source):
+                self.assertEqual(one(source).assignments, [])

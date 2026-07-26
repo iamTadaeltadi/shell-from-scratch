@@ -1,6 +1,22 @@
+import re
+
 from app.errors import IncompleteInput, ShellSyntaxError
-from app.lexer import NEWLINE, OPERATOR, REDIRECT, WORD, tokenize
+from app.lexer import NEWLINE, OPERATOR, REDIRECT, WORD, Part, tokenize
 from app.nodes import AndOr, Pipeline, Redirect, Sequence, Simple, Word
+
+ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
+
+
+def split_assignment(token):
+    first = token.parts[0]
+    if first.quoted or not first.expand:
+        return None
+    match = ASSIGNMENT.match(first.text)
+    if match is None:
+        return None
+    rest = first.text[match.end() :]
+    parts = ((Part(rest),) if rest else ()) + token.parts[1:]
+    return match.group()[:-1], Word(parts)
 
 
 class Parser:
@@ -81,12 +97,17 @@ class Parser:
         while self._current() is not None:
             token = self._current()
             if token.kind == WORD:
-                command.words.append(Word(self._advance().parts))
+                assignment = None if command.words else split_assignment(token)
+                if assignment is None:
+                    command.words.append(Word(token.parts))
+                else:
+                    command.assignments.append(assignment)
+                self._advance()
             elif token.kind == REDIRECT:
                 command.redirects.append(self._redirect())
             else:
                 break
-        if not command.words and not command.redirects:
+        if not command.words and not command.redirects and not command.assignments:
             raise self._unexpected()
         return command
 
