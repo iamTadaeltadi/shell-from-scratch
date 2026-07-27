@@ -2,7 +2,7 @@ import os
 
 from app.builtins.registry import BUILTINS
 from app.errors import ShellError
-from app.expand import expand_single, expand_words
+from app.expand import Expander
 from app.nodes import AndOr, Pipeline, Sequence, Simple
 from app.output import err
 from app.paths import find_program
@@ -91,23 +91,47 @@ class Executor:
 
     def _simple(self, node, replace):
         shell = self.shell
+        expander = Expander(shell)
         try:
-            argv = expand_words(shell, node.words)
-            plans = [(item.fd, item.operator, expand_single(shell, item.target)) for item in node.redirects]
+            argv = expander.words(node.words)
+            plans = [(item.fd, item.operator, expander.single(item.target)) for item in node.redirects]
+            assignments = []
+            for name, word in node.assignments:
+                value = expander.single(word)
+                if argv:
+                    assignments.append((name, value))
+                else:
+                    shell.set(name, value)
         except ShellError as error:
             err(error.message + "\n")
             return error.status
         if not argv:
-            return self._in_shell(plans, lambda: 0)
+            return self._in_shell(plans, lambda: expander.status or 0)
         handler = BUILTINS.get(argv[0])
         if handler is not None:
-            return self._in_shell(plans, lambda: handler(shell, argv[1:]))
+            return self._in_shell(plans, lambda: self._with_variables(assignments, lambda: handler(shell, argv[1:])))
         path = find_program(argv[0], shell.get("PATH", ""))
         if path is None:
             return self._in_shell(plans, lambda: self._not_found(argv[0]))
+        environment = dict(shell.environment(), **dict(assignments))
         if replace:
-            return self._exec(path, argv, plans)
-        return wait_for(fork_child(lambda: self._exec(path, argv, plans)))
+            return self._exec(path, argv, plans, environment)
+        return wait_for(fork_child(lambda: self._exec(path, argv, plans, environment)))
+
+    def _with_variables(self, assignments, action):
+        shell = self.shell
+        saved = [(name, shell.variables.get(name), name in shell.exported) for name, _ in assignments]
+        for name, value in assignments:
+            shell.export(name, value)
+        try:
+            return action()
+        finally:
+            for name, value, exported in reversed(saved):
+                shell.unset(name)
+                if value is not None:
+                    shell.set(name, value)
+                if exported:
+                    shell.export(name)
 
     def _in_shell(self, plans, action):
         try:
@@ -134,12 +158,12 @@ class Executor:
         err("%s: No such file or directory\n" % name)
         return 127
 
-    def _exec(self, path, argv, plans):
+    def _exec(self, path, argv, plans, environment):
         try:
             redirector = Redirector()
             for plan in plans:
                 redirector.apply(*plan)
-            os.execve(path, argv, self.shell.environment())
+            os.execve(path, argv, environment)
         except ShellError as error:
             err(error.message + "\n")
             return error.status

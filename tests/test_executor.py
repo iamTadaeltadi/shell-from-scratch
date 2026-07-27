@@ -294,3 +294,60 @@ class CommandSubstitutionExecutionTests(ShellCase):
 
     def test_status_parameter_is_not_changed_by_a_substitution(self):
         self.assertEqual(self.sh("sh -c 'exit 4'; echo $(echo x) $?")[1], "x 4\n")
+
+
+class AssignmentTests(ShellCase):
+    def test_assignment_sets_a_shell_variable(self):
+        self.assertEqual(self.sh("GREETING=hello; echo $GREETING"), (0, "hello\n", ""))
+        self.assertNotIn("GREETING", self.shell.environment())
+
+    def test_value_is_expanded_but_not_split(self):
+        self.shell.set("LIST", "a  b")
+        self.sh("COPY=$LIST; HOME_DIR=~; BOTH=\"$LIST\"/'$x'; STAR=*")
+        self.assertEqual(self.shell.get("COPY"), "a  b")
+        self.assertEqual(self.shell.get("HOME_DIR"), self.root)
+        self.assertEqual(self.shell.get("BOTH"), "a  b/$x")
+        self.assertEqual(self.shell.get("STAR"), "*")
+
+    def test_later_assignments_see_earlier_ones(self):
+        self.sh("A=1 B=${A}2")
+        self.assertEqual(self.shell.get("B"), "12")
+
+    def test_empty_assignment(self):
+        self.sh("EMPTY=")
+        self.assertEqual(self.shell.get("EMPTY"), "")
+
+    def test_assignment_from_command_substitution(self):
+        self.assertEqual(self.sh("NOW=$(echo captured); echo [$NOW]")[1], "[captured]\n")
+
+    def test_status_is_the_substitution_status(self):
+        self.assertEqual(self.sh("X=$(sh -c 'exit 3')")[0], 3)
+        self.assertEqual(self.sh("X=plain")[0], 0)
+
+    def test_exported_variable_keeps_its_export(self):
+        self.shell.export("SHARED", "old")
+        self.sh("SHARED=new")
+        self.assertEqual(self.shell.environment()["SHARED"], "new")
+
+    def test_temporary_assignment_for_a_program(self):
+        self.assertEqual(self.sh("TEMP=only sh -c 'echo $TEMP'; echo [$TEMP]")[1], "only\n[]\n")
+
+    def test_temporary_assignment_does_not_change_existing_value(self):
+        self.shell.set("KEEP", "original")
+        self.assertEqual(self.sh("KEEP=changed sh -c 'echo $KEEP'; echo $KEEP")[1], "changed\noriginal\n")
+        self.assertNotIn("KEEP", self.shell.environment())
+
+    def test_temporary_assignment_for_a_builtin(self):
+        self.assertEqual(self.sh("HOME=/ cd; pwd; echo $HOME")[1], "/\n%s\n" % self.root)
+
+    def test_arguments_are_expanded_before_the_temporary_value(self):
+        self.shell.set("V", "old")
+        self.assertEqual(self.sh("V=new echo $V")[1], "old\n")
+
+    def test_assignment_with_redirect_only(self):
+        self.assertEqual(self.sh("X=1 > made.txt"), (0, "", ""))
+        self.assertEqual((self.shell.get("X"), self.read_file("made.txt")), ("1", ""))
+
+    def test_path_assignment_affects_lookup(self):
+        self.write_file("bin/hello", "#!/bin/sh\necho hi\n", mode=0o755)
+        self.assertEqual(self.sh("PATH=%s:$PATH; hello" % self.path("bin"))[1], "hi\n")
