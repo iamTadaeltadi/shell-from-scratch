@@ -41,3 +41,36 @@ class DeclareTests(ShellCase):
 
     def test_invalid_option(self):
         self.assertEqual(self.call("declare", "-q", "x=1"), (2, "", "declare: -q: invalid option"))
+
+
+class ExportTests(ShellCase):
+    def test_export_existing_variable(self):
+        self.shell.set("LOCAL", "1")
+        self.assertEqual(self.call("export", "LOCAL"), (0, "", ""))
+        self.assertEqual(self.shell.environment()["LOCAL"], "1")
+
+    def test_export_with_value(self):
+        self.call("export", "A=1", "B=two words")
+        self.assertEqual((self.shell.environment()["A"], self.shell.environment()["B"]), ("1", "two words"))
+
+    def test_export_before_assignment(self):
+        self.sh("export LATER; LATER=now")
+        self.assertEqual(self.shell.environment()["LATER"], "now")
+
+    def test_exported_variables_reach_programs(self):
+        self.assertEqual(self.sh("export SEEN=yes; sh -c 'echo $SEEN'")[1], "yes\n")
+
+    def test_listing(self):
+        self.shell.exported = {"B", "A"}
+        self.shell.variables = {"A": "1", "B": "x y"}
+        self.assertEqual(self.call("export"), (0, 'declare -x A="1"\ndeclare -x B="x y"\n', ""))
+        self.assertEqual(self.call("export", "-p")[1], 'declare -x A="1"\ndeclare -x B="x y"\n')
+
+    def test_remove_export(self):
+        self.call("export", "A=1")
+        self.assertEqual(self.call("export", "-n", "A"), (0, "", ""))
+        self.assertNotIn("A", self.shell.environment())
+        self.assertEqual(self.shell.get("A"), "1")
+
+    def test_invalid_identifier(self):
+        self.assertEqual(self.call("export", "2x=1"), (1, "", "export: `2x=1': not a valid identifier\n"))

@@ -60,3 +60,19 @@ def declare(shell, args):
     for operand in operands:
         status = assign(shell, "declare", operand, export="x" in options) or status
     return status
+
+
+@builtin("export")
+def export(shell, args):
+    options, operands = split_options("export", args, "pn")
+    if not operands:
+        for name in sorted(shell.exported):
+            out(describe(shell, name) + "\n")
+        return 0
+    status = 0
+    for operand in operands:
+        if "n" in options:
+            shell.exported.discard(operand.partition("=")[0])
+        else:
+            status = assign(shell, "export", operand, export=True) or status
+    return status
