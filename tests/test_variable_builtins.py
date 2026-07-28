@@ -74,3 +74,24 @@ class ExportTests(ShellCase):
 
     def test_invalid_identifier(self):
         self.assertEqual(self.call("export", "2x=1"), (1, "", "export: `2x=1': not a valid identifier\n"))
+
+
+class UnsetTests(ShellCase):
+    def test_removes_variables_and_exports(self):
+        self.sh("A=1; export B=2")
+        self.assertEqual(self.call("unset", "A", "B", "NEVER_SET"), (0, "", ""))
+        self.assertIsNone(self.shell.get("A"))
+        self.assertNotIn("B", self.shell.environment())
+
+    def test_unset_variable_expands_like_a_missing_one(self):
+        self.assertEqual(self.sh("A=1; unset A; echo ${A-gone}")[1], "gone\n")
+
+    def test_variable_flag(self):
+        self.shell.set("A", "1")
+        self.call("unset", "-v", "A")
+        self.assertIsNone(self.shell.get("A"))
+
+    def test_invalid_identifier(self):
+        self.shell.set("ok", "1")
+        self.assertEqual(self.call("unset", "a-b", "ok"), (1, "", "unset: `a-b': not a valid identifier\n"))
+        self.assertIsNone(self.shell.get("ok"))

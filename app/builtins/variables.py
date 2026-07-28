@@ -76,3 +76,16 @@ def export(shell, args):
         else:
             status = assign(shell, "export", operand, export=True) or status
     return status
+
+
+@builtin("unset")
+def unset(shell, args):
+    options, operands = split_options("unset", args, "v")
+    status = 0
+    for name in operands:
+        if is_name(name):
+            shell.unset(name)
+        else:
+            err("unset: `%s': not a valid identifier\n" % name)
+            status = 1
+    return status
