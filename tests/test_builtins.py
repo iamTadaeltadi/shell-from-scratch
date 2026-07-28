@@ -93,3 +93,17 @@ class ExitTests(ShellCase):
     def test_bad_arguments_do_not_exit(self):
         self.assertEqual(self.call("exit", "abc"), (2, "", "exit: abc: numeric argument required"))
         self.assertEqual(self.call("exit", "1", "2"), (1, "", "exit: too many arguments"))
+
+
+class TruthTests(ShellCase):
+    def test_statuses(self):
+        self.assertEqual(self.call("true"), (0, "", ""))
+        self.assertEqual(self.call(":", "ignored", "arguments"), (0, "", ""))
+        self.assertEqual(self.call("false"), (1, "", ""))
+
+    def test_in_lists(self):
+        self.assertEqual(self.sh("true && echo yes; false || echo no; false; echo $?")[1], "yes\nno\n1\n")
+
+    def test_colon_still_expands_its_arguments(self):
+        self.sh(": ${FILLED:=default}")
+        self.assertEqual(self.shell.get("FILLED"), "default")

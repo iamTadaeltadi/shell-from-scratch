@@ -14,3 +14,13 @@ def exit_(shell, args):
     if len(args) > 1:
         raise ShellError("exit: too many arguments")
     raise ExitShell(parse_status("exit", args[0]) if args else shell.status)
+
+
+@builtin("true", ":")
+def true(shell, args):
+    return 0
+
+
+@builtin("false")
+def false(shell, args):
+    return 1
