@@ -10,6 +10,35 @@ class EchoTests(ShellCase):
         self.assertEqual(self.call("echo"), (0, "\n", ""))
 
 
+class EchoOptionTests(ShellCase):
+    def test_no_trailing_newline(self):
+        self.assertEqual(self.call("echo", "-n", "a", "b")[1], "a b")
+        self.assertEqual(self.call("echo", "-n")[1], "")
+
+    def test_escapes_are_literal_by_default(self):
+        self.assertEqual(self.call("echo", "a\\nb")[1], "a\\nb\n")
+
+    def test_escapes_with_e(self):
+        self.assertEqual(self.call("echo", "-e", "a\\tb\\nc\\\\d")[1], "a\tb\nc\\d\n")
+        self.assertEqual(self.call("echo", "-e", "\\x41\\0101\\e[0m")[1], "AA\x1b[0m\n")
+
+    def test_unknown_escape_is_kept(self):
+        self.assertEqual(self.call("echo", "-e", "a\\qb")[1], "a\\qb\n")
+
+    def test_c_stops_the_output(self):
+        self.assertEqual(self.call("echo", "-e", "shown\\chidden", "more")[1], "shown")
+
+    def test_combined_and_repeated_flags(self):
+        self.assertEqual(self.call("echo", "-ne", "a\\n")[1], "a\n")
+        self.assertEqual(self.call("echo", "-e", "-n", "a\\n")[1], "a\n")
+        self.assertEqual(self.call("echo", "-e", "-E", "a\\n")[1], "a\\n\n")
+
+    def test_things_that_only_look_like_flags(self):
+        self.assertEqual(self.call("echo", "-x", "a")[1], "-x a\n")
+        self.assertEqual(self.call("echo", "-", "a")[1], "- a\n")
+        self.assertEqual(self.call("echo", "a", "-n")[1], "a -n\n")
+
+
 class PwdTests(ShellCase):
     def test_prints_the_working_directory(self):
         self.assertEqual(self.call("pwd"), (0, self.root + "\n", ""))
