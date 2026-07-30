@@ -39,14 +39,9 @@ def expand_tilde(shell, text):
     return home + rest
 
 
-def split_ifs(value, ifs):
+def ifs_pattern(ifs):
     space = "".join(char for char in ifs if char in WHITESPACE)
     other = "".join(char for char in ifs if char not in WHITESPACE)
-    leading = bool(space) and value[:1] != "" and value[0] in space
-    trailing = bool(space) and value[-1:] != "" and value[-1] in space
-    stripped = value.strip(space) if space else value
-    if not stripped:
-        return [], leading, False
     blank = "[%s]" % re.escape(space) if space else ""
     if other:
         pattern = "%s[%s]%s" % (blank + "*" if blank else "", re.escape(other), blank + "*" if blank else "")
@@ -54,6 +49,16 @@ def split_ifs(value, ifs):
             pattern += "|%s+" % blank
     else:
         pattern = blank + "+"
+    return space, other, pattern
+
+
+def split_ifs(value, ifs):
+    space, other, pattern = ifs_pattern(ifs)
+    leading = bool(space) and value[:1] != "" and value[0] in space
+    trailing = bool(space) and value[-1:] != "" and value[-1] in space
+    stripped = value.strip(space) if space else value
+    if not stripped:
+        return [], leading, False
     pieces = re.split(pattern, stripped)
     if other and pieces[-1] == "":
         pieces.pop()
