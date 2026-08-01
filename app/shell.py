@@ -19,6 +19,7 @@ class Shell:
         self.variables = dict(environ)
         self.exported = set(environ)
         self.status = 0
+        self.aliases = {}
         self.interactive = False
         self.last_background = None
         self.history = History()

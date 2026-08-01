@@ -1,4 +1,5 @@
 import re
+from dataclasses import replace
 
 from app.errors import IncompleteInput, ShellSyntaxError
 from app.lexer import NEWLINE, OPERATOR, REDIRECT, WORD, Part, tokenize
@@ -20,9 +21,10 @@ def split_assignment(token):
 
 
 class Parser:
-    def __init__(self, tokens, source=""):
+    def __init__(self, tokens, source="", aliases=None):
         self.tokens = tokens
         self.source = source
+        self.aliases = aliases or {}
         self.index = 0
 
     def parse(self):
@@ -92,7 +94,18 @@ class Parser:
             commands.append(self._simple())
         return Pipeline(commands) if len(commands) > 1 else commands[0]
 
+    def _expand_alias(self):
+        seen = set()
+        while True:
+            token = self._current()
+            if token is None or token.plain not in self.aliases or token.plain in seen:
+                return
+            seen.add(token.plain)
+            body = tokenize(self.aliases[token.plain])
+            self.tokens[self.index : self.index + 1] = [replace(item, start=token.start, end=token.end) for item in body]
+
     def _simple(self):
+        self._expand_alias()
         command = Simple([])
         while self._current() is not None:
             token = self._current()
@@ -120,5 +133,5 @@ class Parser:
         return Redirect(operator.fd, operator.text, Word(target.parts))
 
 
-def parse(source):
-    return Parser(tokenize(source), source).parse()
+def parse(source, aliases=None):
+    return Parser(tokenize(source), source, aliases).parse()

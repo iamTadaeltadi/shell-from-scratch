@@ -9,7 +9,7 @@ __all__ = ["app", "run_source"]
 
 def run_source(shell, source):
     try:
-        tree = parse(source)
+        tree = parse(source, shell.aliases)
     except ShellSyntaxError as error:
         err("%s: %s\n" % (shell.name, error.message))
         shell.status = error.status
