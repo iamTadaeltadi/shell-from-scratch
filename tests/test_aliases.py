@@ -67,3 +67,9 @@ class AliasBuiltinTests(ShellCase):
         self.call("alias", "save=echo saved > out.txt")
         self.sh("save")
         self.assertEqual(self.read_file("out.txt"), "saved\n")
+
+
+class AliasTypeTests(ShellCase):
+    def test_type_reports_aliases_first(self):
+        self.call("alias", "echo=echo -n", "ll=ls -l")
+        self.assertEqual(self.call("type", "ll", "echo", "pwd")[1], "ll is aliased to `ls -l'\necho is aliased to `echo -n'\npwd is a shell builtin\n")

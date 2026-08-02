@@ -4,6 +4,8 @@ from app.paths import find_program
 
 
 def describe(shell, name):
+    if name in shell.aliases:
+        return "%s is aliased to `%s'" % (name, shell.aliases[name])
     if name in BUILTINS:
         return "%s is a shell builtin" % name
     path = find_program(name, shell.get("PATH", ""))
