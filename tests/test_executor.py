@@ -351,3 +351,16 @@ class AssignmentTests(ShellCase):
     def test_path_assignment_affects_lookup(self):
         self.write_file("bin/hello", "#!/bin/sh\necho hi\n", mode=0o755)
         self.assertEqual(self.sh("PATH=%s:$PATH; hello" % self.path("bin"))[1], "hi\n")
+
+
+class RunArgvTests(ShellCase):
+    def test_runs_builtins_and_programs_from_a_list(self):
+        from tests.capture import captured
+
+        with captured() as result:
+            first = self.shell.executor.run_argv(["echo", "a b"])
+            second = self.shell.executor.run_argv(["sh", "-c", "echo $0; exit 2", "name"])
+        self.assertEqual((first, second, result.out), (0, 2, "a b\nname\n"))
+
+    def test_executor_is_created_once(self):
+        self.assertIs(self.shell.executor, self.shell.executor)

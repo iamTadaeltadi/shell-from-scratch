@@ -19,6 +19,7 @@ class Shell:
         self.variables = dict(environ)
         self.exported = set(environ)
         self.status = 0
+        self._executor = None
         self.aliases = {}
         self.interactive = False
         self.last_background = None
@@ -42,6 +43,14 @@ class Shell:
 
     def environment(self):
         return {name: self.variables[name] for name in self.exported if name in self.variables}
+
+    @property
+    def executor(self):
+        if self._executor is None:
+            from app.executor import Executor
+
+            self._executor = Executor(self)
+        return self._executor
 
     def enter_subshell(self):
         self.jobs = JobTable()

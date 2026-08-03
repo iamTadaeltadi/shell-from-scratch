@@ -1,6 +1,6 @@
 import os
 
-from app.builtins.registry import BUILTINS
+from app.builtins import BUILTINS
 from app.errors import ShellError
 from app.expand import Expander
 from app.nodes import AndOr, Pipeline, Sequence, Simple
@@ -107,6 +107,10 @@ class Executor:
             return error.status
         if not argv:
             return self._in_shell(plans, lambda: expander.status or 0)
+        return self.run_argv(argv, plans, assignments, replace)
+
+    def run_argv(self, argv, plans=(), assignments=(), replace=False):
+        shell = self.shell
         handler = BUILTINS.get(argv[0])
         if handler is not None:
             return self._in_shell(plans, lambda: self._with_variables(assignments, lambda: handler(shell, argv[1:])))
