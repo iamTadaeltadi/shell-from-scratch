@@ -41,3 +41,10 @@ def builtin_(shell, args):
     if handler is None:
         raise ShellError("builtin: %s: not a shell builtin" % args[0])
     return handler(shell, args[1:])
+
+
+@builtin("eval")
+def eval_(shell, args):
+    if not args:
+        return 0
+    return shell.run(" ".join(args))

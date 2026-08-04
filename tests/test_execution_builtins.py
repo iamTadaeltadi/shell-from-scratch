@@ -45,3 +45,26 @@ class BuiltinTests(ShellCase):
     def test_rejects_programs(self):
         self.assertEqual(self.sh("builtin sh -c 'echo no'"), (1, "", "builtin: sh: not a shell builtin\n"))
         self.assertEqual(self.call("builtin"), (0, "", ""))
+
+
+class EvalTests(ShellCase):
+    def test_arguments_are_joined_and_run(self):
+        self.assertEqual(self.sh("eval echo a ';' echo b"), (0, "a\nb\n", ""))
+
+    def test_text_is_expanded_a_second_time(self):
+        self.shell.set("NAME", "VALUE")
+        self.shell.set("VALUE", "found")
+        self.assertEqual(self.sh("eval echo \\$$NAME")[1], "found\n")
+
+    def test_command_built_in_a_variable(self):
+        self.sh("CMD='echo x | tr x y > out.txt'; eval \"$CMD\"")
+        self.assertEqual(self.read_file("out.txt"), "y\n")
+
+    def test_assignments_persist(self):
+        self.sh("eval 'A=1; B=2'")
+        self.assertEqual((self.shell.get("A"), self.shell.get("B")), ("1", "2"))
+
+    def test_status_and_errors(self):
+        self.assertEqual(self.sh("eval false")[0], 1)
+        self.assertEqual(self.sh("eval")[0], 0)
+        self.assertEqual(self.sh("eval 'echo a |'"), (2, "", "shell: syntax error: unexpected end of input\n"))
