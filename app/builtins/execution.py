@@ -1,0 +1,43 @@
+from app.builtins.info import describe
+from app.builtins.registry import BUILTINS, builtin
+from app.errors import ShellError
+from app.output import err, out
+from app.paths import find_program
+
+
+def locate(shell, name):
+    if name in shell.aliases:
+        return "alias %s='%s'" % (name, shell.aliases[name])
+    if name in BUILTINS:
+        return name
+    return find_program(name, shell.get("PATH", ""))
+
+
+@builtin("command")
+def command(shell, args):
+    if args and args[0] in ("-v", "-V"):
+        status = 0 if args[1:] else 1
+        for name in args[1:]:
+            text = locate(shell, name) if args[0] == "-v" else describe(shell, name)
+            if text is None:
+                status = 1
+                if args[0] == "-V":
+                    err("command: %s: not found\n" % name)
+            else:
+                out(text + "\n")
+        return status
+    if args[:1] == ["--"]:
+        args = args[1:]
+    if not args:
+        return 0
+    return shell.executor.run_argv(args)
+
+
+@builtin("builtin")
+def builtin_(shell, args):
+    if not args:
+        return 0
+    handler = BUILTINS.get(args[0])
+    if handler is None:
+        raise ShellError("builtin: %s: not a shell builtin" % args[0])
+    return handler(shell, args[1:])
