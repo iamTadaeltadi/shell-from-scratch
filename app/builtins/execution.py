@@ -1,8 +1,11 @@
+import os
+
 from app.builtins.info import describe
 from app.builtins.registry import BUILTINS, builtin
 from app.errors import ShellError
 from app.output import err, out
 from app.paths import find_program
+from app.repl import run_stream
 
 
 def locate(shell, name):
@@ -48,3 +51,25 @@ def eval_(shell, args):
     if not args:
         return 0
     return shell.run(" ".join(args))
+
+
+def find_script(shell, name):
+    if "/" in name or os.path.isfile(name):
+        return name
+    for directory in shell.get("PATH", "").split(os.pathsep):
+        candidate = os.path.join(directory or ".", name)
+        if os.path.isfile(candidate):
+            return candidate
+    return name
+
+
+@builtin("source", ".")
+def source(shell, args):
+    if not args:
+        raise ShellError("source: filename argument required", 2)
+    try:
+        handle = open(find_script(shell, args[0]), encoding="utf-8", errors="surrogateescape")
+    except OSError as error:
+        raise ShellError("%s: %s" % (args[0], error.strerror))
+    with handle:
+        return run_stream(shell, handle.readline)

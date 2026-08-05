@@ -68,3 +68,33 @@ class EvalTests(ShellCase):
         self.assertEqual(self.sh("eval false")[0], 1)
         self.assertEqual(self.sh("eval")[0], 0)
         self.assertEqual(self.sh("eval 'echo a |'"), (2, "", "shell: syntax error: unexpected end of input\n"))
+
+
+class SourceTests(ShellCase):
+    def test_file_runs_in_the_current_shell(self):
+        self.write_file("setup.sh", "GREETING=hello\ncd /\nalias hi='echo hi'\n")
+        self.assertEqual(self.sh("source setup.sh; echo $GREETING; pwd")[1], "hello\n/\n")
+        self.assertEqual(self.sh("hi")[1], "hi\n")
+
+    def test_dot_is_the_same_command(self):
+        self.write_file("setup.sh", "echo sourced\n")
+        self.assertEqual(self.sh(". ./setup.sh"), (0, "sourced\n", ""))
+
+    def test_status_is_the_last_command(self):
+        self.write_file("fail.sh", "true\nfalse\n")
+        self.assertEqual(self.sh("source fail.sh")[0], 1)
+
+    def test_file_is_found_on_the_path(self):
+        self.write_file("lib/tools.sh", "echo from lib\n")
+        self.shell.set("PATH", self.path("lib") + os.pathsep + self.shell.get("PATH"))
+        self.assertEqual(self.sh("source tools.sh")[1], "from lib\n")
+
+    def test_lines_before_a_syntax_error_still_run(self):
+        self.write_file("broken.sh", "echo before\necho a ) b\necho after\n")
+        status, output, error = self.sh("source broken.sh")
+        self.assertEqual(output, "before\nafter\n")
+        self.assertIn("syntax error", error)
+
+    def test_errors(self):
+        self.assertEqual(self.sh("source"), (2, "", "source: filename argument required\n"))
+        self.assertEqual(self.sh("source nope.sh"), (1, "", "nope.sh: No such file or directory\n"))
