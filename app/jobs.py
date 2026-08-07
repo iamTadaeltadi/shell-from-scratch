@@ -17,6 +17,7 @@ class Job:
         self.pid = pid
         self.command = command
         self.status = None
+        self.group = False
 
     @property
     def running(self):

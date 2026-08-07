@@ -43,6 +43,7 @@ class Executor:
             except OSError:
                 pass
         job = shell.jobs.add(pid, text)
+        job.group = interactive
         shell.last_background = pid
         if interactive:
             err("[%d] %d\n" % (job.number, pid))
