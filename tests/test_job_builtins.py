@@ -74,3 +74,31 @@ class KillTests(JobCase):
         self.assertTrue(job.group)
         self.assertEqual(self.call("kill", "%1")[0], 0)
         self.assertEqual(self.shell.jobs.wait(job), 143)
+
+
+class WaitTests(JobCase):
+    def test_waits_for_every_job(self):
+        self.sh("sh -c 'sleep 0.1; echo one > one.txt' & sh -c 'sleep 0.15; echo two > two.txt' &")
+        self.assertEqual(self.call("wait"), (0, "", ""))
+        self.assertEqual((self.read_file("one.txt"), self.read_file("two.txt")), ("one\n", "two\n"))
+        self.assertEqual(self.shell.jobs.jobs, {})
+
+    def test_returns_the_status_of_the_named_job(self):
+        self.sh("sh -c 'exit 3' & sh -c 'exit 4' &")
+        self.assertEqual(self.call("wait", "%1")[0], 3)
+        self.assertEqual(self.call("wait", str(self.job(2).pid))[0], 4)
+
+    def test_with_last_background_pid(self):
+        self.assertEqual(self.sh("sh -c 'exit 5' & wait $!")[0], 5)
+
+    def test_waited_jobs_are_not_announced(self):
+        self.sh("true &")
+        self.call("wait")
+        self.assertEqual(self.shell.jobs.notifications(), [])
+
+    def test_unknown_targets(self):
+        self.assertEqual(self.call("wait", "99999999"), (127, "", "wait: pid 99999999 is not a child of this shell\n"))
+        self.assertEqual(self.call("wait", "%3"), (127, "", "wait: %3: no such job\n"))
+
+    def test_nothing_to_wait_for(self):
+        self.assertEqual(self.call("wait"), (0, "", ""))

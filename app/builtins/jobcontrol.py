@@ -77,3 +77,33 @@ def kill(shell, args):
             err("kill: (%s) - Operation not permitted\n" % target)
             status = 1
     return status
+
+
+def job_for(shell, command, target):
+    if target.startswith("%"):
+        return find_job(shell, command, target)
+    for job in shell.jobs.jobs.values():
+        if target == str(job.pid):
+            return job
+    raise ShellError("%s: pid %s is not a child of this shell" % (command, target))
+
+
+@builtin("wait")
+def wait(shell, args):
+    table = shell.jobs
+    if not args:
+        for job in list(table.jobs.values()):
+            table.wait(job)
+        table.jobs.clear()
+        return 0
+    status = 0
+    for target in args:
+        try:
+            job = job_for(shell, "wait", target)
+        except ShellError as error:
+            err(error.message + "\n")
+            status = 127
+            continue
+        status = table.wait(job)
+        del table.jobs[job.number]
+    return status
