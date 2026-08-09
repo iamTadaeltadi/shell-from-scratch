@@ -102,3 +102,27 @@ class WaitTests(JobCase):
 
     def test_nothing_to_wait_for(self):
         self.assertEqual(self.call("wait"), (0, "", ""))
+
+
+class ForegroundTests(JobCase):
+    def test_brings_the_latest_job_back_and_returns_its_status(self):
+        self.sh("sh -c 'sleep 0.1; exit 6' &")
+        self.assertEqual(self.call("fg"), (6, "sh -c 'sleep 0.1; exit 6'\n", ""))
+        self.assertEqual(self.shell.jobs.jobs, {})
+
+    def test_named_job(self):
+        self.sh("sh -c 'exit 2' & sh -c 'exit 3' &")
+        self.assertEqual(self.call("fg", "%1")[0], 2)
+        self.assertEqual(sorted(self.shell.jobs.jobs), [2])
+        self.assertEqual(self.call("fg")[0], 3)
+
+    def test_interactive_job_in_its_own_group(self):
+        self.shell.interactive = True
+        self.sh("sh -c 'sleep 0.1; exit 4' &")
+        self.assertEqual(self.call("fg")[0], 4)
+
+    def test_errors(self):
+        self.assertEqual(self.call("fg"), (1, "", "fg: current: no such job"))
+        self.sh("sleep 5 &")
+        self.assertEqual(self.call("fg", "%7"), (1, "", "fg: %7: no such job"))
+        self.assertEqual(self.call("fg", "1", "2"), (1, "", "fg: too many arguments"))

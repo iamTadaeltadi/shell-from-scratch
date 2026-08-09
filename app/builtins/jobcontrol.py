@@ -107,3 +107,41 @@ def wait(shell, args):
         status = table.wait(job)
         del table.jobs[job.number]
     return status
+
+
+def with_terminal(group, action):
+    try:
+        terminal = os.open("/dev/tty", os.O_RDWR)
+    except OSError:
+        return action()
+    previous = signal.signal(signal.SIGTTOU, signal.SIG_IGN)
+    try:
+        try:
+            os.tcsetpgrp(terminal, group)
+        except OSError:
+            pass
+        return action()
+    finally:
+        try:
+            os.tcsetpgrp(terminal, os.getpgrp())
+        except OSError:
+            pass
+        signal.signal(signal.SIGTTOU, previous)
+        os.close(terminal)
+
+
+@builtin("fg")
+def fg(shell, args):
+    if len(args) > 1:
+        raise ShellError("fg: too many arguments")
+    table = shell.jobs
+    if not table.jobs:
+        raise ShellError("fg: %s: no such job" % (args[0] if args else "current"))
+    job = find_job(shell, "fg", args[0] if args else "%+")
+    out(job.command + "\n")
+    if job.group and job.running:
+        status = with_terminal(job.pid, lambda: table.wait(job))
+    else:
+        status = table.wait(job)
+    del table.jobs[job.number]
+    return status
