@@ -26,6 +26,11 @@ class Pipeline:
 
 
 @dataclass
+class Negated:
+    command: object
+
+
+@dataclass
 class AndOr:
     first: object
     rest: list

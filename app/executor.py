@@ -3,7 +3,7 @@ import os
 from app.builtins import BUILTINS
 from app.errors import ShellError
 from app.expand import Expander
-from app.nodes import AndOr, Pipeline, Sequence, Simple
+from app.nodes import AndOr, Negated, Pipeline, Sequence, Simple
 from app.output import err
 from app.paths import find_program
 from app.process import fork_child, wait_for
@@ -16,6 +16,7 @@ class Executor:
         self.handlers = {
             Sequence: self._sequence,
             AndOr: self._and_or,
+            Negated: self._negated,
             Pipeline: self._pipeline,
             Simple: self._simple,
         }
@@ -66,6 +67,9 @@ class Executor:
             if (operator == "&&") == (status == 0):
                 status = self.run(pipeline)
         return status
+
+    def _negated(self, node, replace):
+        return 0 if self.run(node.command) else 1
 
     def _pipeline(self, node, replace):
         pids = []

@@ -3,7 +3,7 @@ from dataclasses import replace
 
 from app.errors import IncompleteInput, ShellSyntaxError
 from app.lexer import NEWLINE, OPERATOR, REDIRECT, WORD, Part, tokenize
-from app.nodes import AndOr, Pipeline, Redirect, Sequence, Simple, Word
+from app.nodes import AndOr, Negated, Pipeline, Redirect, Sequence, Simple, Word
 
 ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
 
@@ -86,13 +86,24 @@ class Parser:
             rest.append((operator, self._pipeline()))
         return AndOr(first, rest) if rest else first
 
+    def _is_word(self, *texts):
+        token = self._current()
+        return token is not None and token.plain in texts
+
     def _pipeline(self):
-        commands = [self._simple()]
+        if self._is_word("!"):
+            self._advance()
+            return Negated(self._pipeline())
+        commands = [self._command()]
         while self._is_operator("|"):
             self._advance()
             self._skip_newlines()
-            commands.append(self._simple())
+            commands.append(self._command())
         return Pipeline(commands) if len(commands) > 1 else commands[0]
+
+    def _command(self):
+        self._expand_alias()
+        return self._simple()
 
     def _expand_alias(self):
         seen = set()
@@ -105,7 +116,6 @@ class Parser:
             self.tokens[self.index : self.index + 1] = [replace(item, start=token.start, end=token.end) for item in body]
 
     def _simple(self):
-        self._expand_alias()
         command = Simple([])
         while self._current() is not None:
             token = self._current()
