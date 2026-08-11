@@ -3,7 +3,7 @@ import os
 from app.builtins import BUILTINS
 from app.errors import ShellError
 from app.expand import Expander
-from app.nodes import AndOr, Negated, Pipeline, Sequence, Simple
+from app.nodes import AndOr, Group, Negated, Pipeline, Sequence, Simple
 from app.output import err
 from app.paths import find_program
 from app.process import fork_child, wait_for
@@ -17,6 +17,7 @@ class Executor:
             Sequence: self._sequence,
             AndOr: self._and_or,
             Negated: self._negated,
+            Group: self._group,
             Pipeline: self._pipeline,
             Simple: self._simple,
         }
@@ -67,6 +68,23 @@ class Executor:
             if (operator == "&&") == (status == 0):
                 status = self.run(pipeline)
         return status
+
+    def _plans(self, redirects):
+        expander = Expander(self.shell)
+        return [(item.fd, item.operator, expander.single(item.target)) for item in redirects]
+
+    def _redirected(self, node, action):
+        if not node.redirects:
+            return action()
+        try:
+            plans = self._plans(node.redirects)
+        except ShellError as error:
+            err(error.message + "\n")
+            return error.status
+        return self._in_shell(plans, action)
+
+    def _group(self, node, replace):
+        return self._redirected(node, lambda: self.run(node.body))
 
     def _negated(self, node, replace):
         return 0 if self.run(node.command) else 1

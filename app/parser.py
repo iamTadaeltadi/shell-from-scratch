@@ -3,7 +3,7 @@ from dataclasses import replace
 
 from app.errors import IncompleteInput, ShellSyntaxError
 from app.lexer import NEWLINE, OPERATOR, REDIRECT, WORD, Part, tokenize
-from app.nodes import AndOr, Negated, Pipeline, Redirect, Sequence, Simple, Word
+from app.nodes import AndOr, Group, Negated, Pipeline, Redirect, Sequence, Simple, Word
 
 ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
 
@@ -60,18 +60,48 @@ class Parser:
         while self._is_newline():
             self._advance()
 
-    def _sequence(self):
+    def _at_end(self, stop):
+        token = self._current()
+        if token is None:
+            return True
+        if token.kind == OPERATOR:
+            return token.text in stop
+        return token.plain is not None and token.plain in stop
+
+    def _expect_word(self, text):
+        if not self._is_word(text):
+            raise self._unexpected()
+        self._advance()
+
+    def _block(self, *stop):
+        body = self._sequence(stop)
+        if not body.items:
+            raise self._unexpected()
+        return body
+
+    def _with_redirects(self, node):
+        while self._current() is not None and self._current().kind == REDIRECT:
+            node.redirects.append(self._redirect())
+        return node
+
+    def _group(self):
+        self._advance()
+        body = self._block("}")
+        self._expect_word("}")
+        return self._with_redirects(Group(body))
+
+    def _sequence(self, stop=()):
         items = []
         texts = []
         self._skip_newlines()
-        while self._current() is not None:
+        while not self._at_end(stop):
             first = self.index
             node = self._and_or()
             texts.append(self.source[self.tokens[first].start : self.tokens[self.index - 1].end])
             background = self._is_operator("&")
             if background or self._is_operator(";") or self._is_newline():
                 self._advance()
-            elif self._current() is not None:
+            elif not self._at_end(stop):
                 raise self._unexpected()
             items.append((node, background))
             self._skip_newlines()
@@ -103,6 +133,8 @@ class Parser:
 
     def _command(self):
         self._expand_alias()
+        if self._is_word("{"):
+            return self._group()
         return self._simple()
 
     def _expand_alias(self):

@@ -26,6 +26,12 @@ class Pipeline:
 
 
 @dataclass
+class Group:
+    body: object
+    redirects: list = field(default_factory=list)
+
+
+@dataclass
 class Negated:
     command: object
 

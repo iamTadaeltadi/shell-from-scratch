@@ -26,3 +26,50 @@ class NegationTests(ShellCase):
 
     def test_double_negation(self):
         self.assertEqual(self.sh("! ! false")[0], 1)
+
+
+class GroupTests(ShellCase):
+    def test_parse(self):
+        from app.nodes import Group, Sequence
+
+        self.assertEqual(one("{ a; b; }"), Group(Sequence([(cmd("a"), False), (cmd("b"), False)])))
+        self.assertEqual(one("{\n a\n}"), Group(Sequence([(cmd("a"), False)])))
+        self.assertEqual(one("echo { }"), cmd("echo", "{", "}"))
+
+    def test_incomplete_and_invalid(self):
+        from app.errors import ShellSyntaxError
+
+        for source in ("{ a;", "{", "{ a; b"):
+            with self.subTest(source=source):
+                with self.assertRaises(IncompleteInput):
+                    parse(source)
+        with self.assertRaises(ShellSyntaxError) as caught:
+            parse("{ }")
+        self.assertEqual(caught.exception.message, "syntax error near unexpected token `}'")
+
+    def test_commands_run_in_the_current_shell(self):
+        self.assertEqual(self.sh("{ X=inside; echo a; }; echo $X"), (0, "a\ninside\n", ""))
+
+    def test_redirect_applies_to_every_command(self):
+        self.assertEqual(self.sh("{ echo one; echo two; cat missing; } > out.txt 2> err.txt")[1], "")
+        self.assertEqual(self.read_file("out.txt"), "one\ntwo\n")
+        self.assertIn("missing", self.read_file("err.txt"))
+
+    def test_group_in_a_pipeline_and_list(self):
+        self.assertEqual(self.sh("{ echo b; echo a; } | sort")[1], "a\nb\n")
+        self.assertEqual(self.sh("false || { echo recovered; true; } && echo ok")[1], "recovered\nok\n")
+
+    def test_status_is_the_last_command(self):
+        self.assertEqual(self.sh("{ true; false; }")[0], 1)
+
+    def test_nested_groups(self):
+        self.assertEqual(self.sh("{ { echo deep; } }")[1], "deep\n")
+
+    def test_input_redirect(self):
+        self.write_file("in.txt", "first\nsecond\n")
+        self.assertEqual(self.sh("{ read a; read b; echo $b $a; } < in.txt")[1], "second first\n")
+
+    def test_background_group(self):
+        self.sh("{ echo a; echo b; } > out.txt &")
+        self.shell.jobs.wait(self.shell.jobs.jobs[1])
+        self.assertEqual(self.read_file("out.txt"), "a\nb\n")
