@@ -32,6 +32,12 @@ class Group:
 
 
 @dataclass
+class Subshell:
+    body: object
+    redirects: list = field(default_factory=list)
+
+
+@dataclass
 class Negated:
     command: object
 

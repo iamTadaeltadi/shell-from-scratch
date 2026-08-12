@@ -73,3 +73,35 @@ class GroupTests(ShellCase):
         self.sh("{ echo a; echo b; } > out.txt &")
         self.shell.jobs.wait(self.shell.jobs.jobs[1])
         self.assertEqual(self.read_file("out.txt"), "a\nb\n")
+
+
+class SubshellTests(ShellCase):
+    def test_parse(self):
+        from app.nodes import Sequence, Subshell
+
+        self.assertEqual(one("(a; b)"), Subshell(Sequence([(cmd("a"), False), (cmd("b"), False)])))
+        with self.assertRaises(IncompleteInput):
+            parse("(a; b")
+
+    def test_changes_do_not_leak_out(self):
+        import os
+
+        os.mkdir(self.path("inner"))
+        self.assertEqual(self.sh("X=outer; (X=inner; cd inner; echo $X; pwd); echo $X; pwd")[1], "inner\n%s\nouter\n%s\n" % (self.path("inner"), self.root))
+
+    def test_status_and_exit(self):
+        self.assertEqual(self.sh("(exit 4); echo $?; (false) || echo failed")[1], "4\nfailed\n")
+
+    def test_redirect_and_pipeline(self):
+        self.assertEqual(self.sh("(echo b; echo a) | sort > out.txt; (cat out.txt; echo c) 2>&1")[1], "a\nb\nc\n")
+
+    def test_nested(self):
+        self.assertEqual(self.sh("( (echo deep) )")[1], "deep\n")
+
+    def test_inside_command_substitution(self):
+        self.assertEqual(self.sh("echo $( (echo a); echo b)")[1], "a b\n")
+
+    def test_background_subshell(self):
+        self.sh("(sleep 0.05; echo late > out.txt) &")
+        self.shell.jobs.wait(self.shell.jobs.jobs[1])
+        self.assertEqual(self.read_file("out.txt"), "late\n")

@@ -3,7 +3,7 @@ from dataclasses import replace
 
 from app.errors import IncompleteInput, ShellSyntaxError
 from app.lexer import NEWLINE, OPERATOR, REDIRECT, WORD, Part, tokenize
-from app.nodes import AndOr, Group, Negated, Pipeline, Redirect, Sequence, Simple, Word
+from app.nodes import AndOr, Group, Negated, Pipeline, Redirect, Sequence, Simple, Subshell, Word
 
 ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
 
@@ -90,6 +90,14 @@ class Parser:
         self._expect_word("}")
         return self._with_redirects(Group(body))
 
+    def _subshell(self):
+        self._advance()
+        body = self._block(")")
+        if not self._is_operator(")"):
+            raise self._unexpected()
+        self._advance()
+        return self._with_redirects(Subshell(body))
+
     def _sequence(self, stop=()):
         items = []
         texts = []
@@ -135,6 +143,8 @@ class Parser:
         self._expand_alias()
         if self._is_word("{"):
             return self._group()
+        if self._is_operator("("):
+            return self._subshell()
         return self._simple()
 
     def _expand_alias(self):
