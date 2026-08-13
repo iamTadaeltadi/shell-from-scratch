@@ -3,7 +3,7 @@ import os
 from app.builtins import BUILTINS
 from app.errors import ShellError
 from app.expand import Expander
-from app.nodes import AndOr, Group, Negated, Pipeline, Sequence, Simple, Subshell
+from app.nodes import AndOr, Group, If, Negated, Pipeline, Sequence, Simple, Subshell
 from app.output import err
 from app.paths import find_program
 from app.process import fork_child, wait_for
@@ -19,6 +19,7 @@ class Executor:
             Negated: self._negated,
             Group: self._group,
             Subshell: self._subshell,
+            If: self._if,
             Pipeline: self._pipeline,
             Simple: self._simple,
         }
@@ -95,6 +96,17 @@ class Executor:
     def _subshell_child(self, node):
         self.shell.enter_subshell()
         return self._redirected(node, lambda: self.run(node.body))
+
+    def _if(self, node, replace):
+        return self._redirected(node, lambda: self._choose(node))
+
+    def _choose(self, node):
+        for condition, body in node.clauses:
+            if self.run(condition) == 0:
+                return self.run(body)
+        if node.otherwise is not None:
+            return self.run(node.otherwise)
+        return 0
 
     def _negated(self, node, replace):
         return 0 if self.run(node.command) else 1

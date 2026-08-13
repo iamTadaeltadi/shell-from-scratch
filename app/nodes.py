@@ -38,6 +38,13 @@ class Subshell:
 
 
 @dataclass
+class If:
+    clauses: list
+    otherwise: object = None
+    redirects: list = field(default_factory=list)
+
+
+@dataclass
 class Negated:
     command: object
 

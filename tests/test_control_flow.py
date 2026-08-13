@@ -105,3 +105,56 @@ class SubshellTests(ShellCase):
         self.sh("(sleep 0.05; echo late > out.txt) &")
         self.shell.jobs.wait(self.shell.jobs.jobs[1])
         self.assertEqual(self.read_file("out.txt"), "late\n")
+
+
+class IfTests(ShellCase):
+    def test_parse(self):
+        from app.nodes import If
+
+        node = one("if a; then b; elif c; then d; else e; fi")
+        self.assertIsInstance(node, If)
+        self.assertEqual(len(node.clauses), 2)
+        self.assertEqual(node.otherwise.items, [(cmd("e"), False)])
+        self.assertIsNone(one("if a; then b; fi").otherwise)
+
+    def test_incomplete_and_invalid(self):
+        from app.errors import ShellSyntaxError
+
+        for source in ("if a", "if a; then", "if a; then b", "if a; then b; else", "if a; then b; elif c"):
+            with self.subTest(source=source):
+                with self.assertRaises(IncompleteInput):
+                    parse(source)
+        for source, token in (("if a; fi", "fi"), ("if; then b; fi", ";"), ("if a; then fi", "fi"), ("then", "then"), ("fi", "fi"), ("a; }", "}")):
+            with self.subTest(source=source):
+                with self.assertRaises(ShellSyntaxError) as caught:
+                    parse(source)
+                self.assertEqual(caught.exception.message, "syntax error near unexpected token `%s'" % token)
+
+    def test_branches(self):
+        self.assertEqual(self.sh("if true; then echo yes; else echo no; fi")[1], "yes\n")
+        self.assertEqual(self.sh("if false; then echo yes; else echo no; fi")[1], "no\n")
+        self.assertEqual(self.sh("if false; then echo a; elif true; then echo b; else echo c; fi")[1], "b\n")
+        self.assertEqual(self.sh("if false; then echo a; elif false; then echo b; else echo c; fi")[1], "c\n")
+
+    def test_status(self):
+        self.assertEqual(self.sh("if false; then echo a; fi"), (0, "", ""))
+        self.assertEqual(self.sh("if true; then false; fi")[0], 1)
+        self.assertEqual(self.sh("if false; then true; else sh -c 'exit 3'; fi")[0], 3)
+
+    def test_condition_is_a_command_list(self):
+        self.write_file("file.txt", "needle\n")
+        self.assertEqual(self.sh("if echo checking; [ -f file.txt ] && grep -q needle file.txt; then echo found; fi")[1], "checking\nfound\n")
+
+    def test_multiple_lines(self):
+        source = "if [ 1 -lt 2 ]\nthen\n  echo smaller\n  echo done\nfi\n"
+        self.assertEqual(self.sh(source)[1], "smaller\ndone\n")
+
+    def test_nested(self):
+        self.assertEqual(self.sh("if true; then if false; then echo a; else echo b; fi; fi")[1], "b\n")
+
+    def test_redirect_and_pipeline(self):
+        self.assertEqual(self.sh("if true; then echo a; echo b; fi > out.txt; if true; then echo c; fi | cat")[1], "c\n")
+        self.assertEqual(self.read_file("out.txt"), "a\nb\n")
+
+    def test_keywords_are_ordinary_words_elsewhere(self):
+        self.assertEqual(self.sh("echo if then else fi")[1], "if then else fi\n")

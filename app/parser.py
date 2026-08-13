@@ -3,8 +3,9 @@ from dataclasses import replace
 
 from app.errors import IncompleteInput, ShellSyntaxError
 from app.lexer import NEWLINE, OPERATOR, REDIRECT, WORD, Part, tokenize
-from app.nodes import AndOr, Group, Negated, Pipeline, Redirect, Sequence, Simple, Subshell, Word
+from app.nodes import AndOr, Group, If, Negated, Pipeline, Redirect, Sequence, Simple, Subshell, Word
 
+CLOSERS = ("then", "elif", "else", "fi", "do", "done", "esac", "}")
 ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
 
 
@@ -98,6 +99,23 @@ class Parser:
         self._advance()
         return self._with_redirects(Subshell(body))
 
+    def _if(self):
+        self._advance()
+        clauses = []
+        otherwise = None
+        while True:
+            condition = self._block("then")
+            self._expect_word("then")
+            clauses.append((condition, self._block("elif", "else", "fi")))
+            if self._is_word("elif"):
+                self._advance()
+                continue
+            if self._is_word("else"):
+                self._advance()
+                otherwise = self._block("fi")
+            self._expect_word("fi")
+            return self._with_redirects(If(clauses, otherwise))
+
     def _sequence(self, stop=()):
         items = []
         texts = []
@@ -145,6 +163,10 @@ class Parser:
             return self._group()
         if self._is_operator("("):
             return self._subshell()
+        if self._is_word("if"):
+            return self._if()
+        if self._is_word(*CLOSERS):
+            raise self._unexpected()
         return self._simple()
 
     def _expand_alias(self):
