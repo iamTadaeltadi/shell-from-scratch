@@ -158,3 +158,43 @@ class IfTests(ShellCase):
 
     def test_keywords_are_ordinary_words_elsewhere(self):
         self.assertEqual(self.sh("echo if then else fi")[1], "if then else fi\n")
+
+
+class LoopTests(ShellCase):
+    def test_parse(self):
+        from app.nodes import Loop
+
+        node = one("while a; do b; done")
+        self.assertEqual((type(node), node.until), (Loop, False))
+        self.assertTrue(one("until a; do b; done").until)
+        for source in ("while a", "while a; do", "while a; do b", "until a; do b;"):
+            with self.subTest(source=source):
+                with self.assertRaises(IncompleteInput):
+                    parse(source)
+
+    def test_while_counts(self):
+        self.assertEqual(self.sh("i=0; while [ $i -lt 3 ]; do echo $i; i=$((i + 1)); done")[1], "0\n1\n2\n")
+
+    def test_until_counts(self):
+        self.assertEqual(self.sh("i=3; until [ $i -eq 0 ]; do echo $i; i=$((i - 1)); done")[1], "3\n2\n1\n")
+
+    def test_body_may_never_run(self):
+        self.assertEqual(self.sh("while false; do echo never; done"), (0, "", ""))
+
+    def test_status_is_the_last_body_status(self):
+        self.assertEqual(self.sh("n=0; while [ $n -lt 1 ]; do n=1; sh -c 'exit 5'; done")[0], 5)
+
+    def test_reading_lines_from_a_file(self):
+        self.write_file("names.txt", "ada\ngrace\nlinus\n")
+        self.assertEqual(self.sh("while read name; do echo hello $name; done < names.txt")[1], "hello ada\nhello grace\nhello linus\n")
+
+    def test_reading_from_a_pipeline(self):
+        self.assertEqual(self.sh("printf 'a\\nb\\n' | while read line; do echo [$line]; done")[1], "[a]\n[b]\n")
+
+    def test_output_redirect_covers_the_whole_loop(self):
+        self.sh("i=0; while [ $i -lt 2 ]; do echo line $i; i=$((i + 1)); done > out.txt")
+        self.assertEqual(self.read_file("out.txt"), "line 0\nline 1\n")
+
+    def test_nested_loops(self):
+        source = "a=0; while [ $a -lt 2 ]; do b=0; while [ $b -lt 2 ]; do echo $a$b; b=$((b + 1)); done; a=$((a + 1)); done"
+        self.assertEqual(self.sh(source)[1], "00\n01\n10\n11\n")

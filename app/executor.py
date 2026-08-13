@@ -3,7 +3,7 @@ import os
 from app.builtins import BUILTINS
 from app.errors import ShellError
 from app.expand import Expander
-from app.nodes import AndOr, Group, If, Negated, Pipeline, Sequence, Simple, Subshell
+from app.nodes import AndOr, Group, If, Loop, Negated, Pipeline, Sequence, Simple, Subshell
 from app.output import err
 from app.paths import find_program
 from app.process import fork_child, wait_for
@@ -20,6 +20,7 @@ class Executor:
             Group: self._group,
             Subshell: self._subshell,
             If: self._if,
+            Loop: self._loop,
             Pipeline: self._pipeline,
             Simple: self._simple,
         }
@@ -107,6 +108,15 @@ class Executor:
         if node.otherwise is not None:
             return self.run(node.otherwise)
         return 0
+
+    def _loop(self, node, replace):
+        return self._redirected(node, lambda: self._repeat(node))
+
+    def _repeat(self, node):
+        status = 0
+        while (self.run(node.condition) == 0) != node.until:
+            status = self.run(node.body)
+        return status
 
     def _negated(self, node, replace):
         return 0 if self.run(node.command) else 1

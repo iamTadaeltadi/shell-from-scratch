@@ -45,6 +45,14 @@ class If:
 
 
 @dataclass
+class Loop:
+    condition: object
+    body: object
+    until: bool = False
+    redirects: list = field(default_factory=list)
+
+
+@dataclass
 class Negated:
     command: object
 

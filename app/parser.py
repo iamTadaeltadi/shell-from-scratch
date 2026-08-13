@@ -3,7 +3,7 @@ from dataclasses import replace
 
 from app.errors import IncompleteInput, ShellSyntaxError
 from app.lexer import NEWLINE, OPERATOR, REDIRECT, WORD, Part, tokenize
-from app.nodes import AndOr, Group, If, Negated, Pipeline, Redirect, Sequence, Simple, Subshell, Word
+from app.nodes import AndOr, Group, If, Loop, Negated, Pipeline, Redirect, Sequence, Simple, Subshell, Word
 
 CLOSERS = ("then", "elif", "else", "fi", "do", "done", "esac", "}")
 ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
@@ -116,6 +116,17 @@ class Parser:
             self._expect_word("fi")
             return self._with_redirects(If(clauses, otherwise))
 
+    def _do_block(self):
+        self._expect_word("do")
+        body = self._block("done")
+        self._expect_word("done")
+        return body
+
+    def _loop(self):
+        until = self._advance().plain == "until"
+        condition = self._block("do")
+        return self._with_redirects(Loop(condition, self._do_block(), until))
+
     def _sequence(self, stop=()):
         items = []
         texts = []
@@ -165,6 +176,8 @@ class Parser:
             return self._subshell()
         if self._is_word("if"):
             return self._if()
+        if self._is_word("while", "until"):
+            return self._loop()
         if self._is_word(*CLOSERS):
             raise self._unexpected()
         return self._simple()
