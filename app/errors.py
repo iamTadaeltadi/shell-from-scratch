@@ -11,6 +11,20 @@ class ExitShell(Exception):
         self.status = status
 
 
+class LoopControl(Exception):
+    def __init__(self, levels=1):
+        super().__init__(levels)
+        self.levels = levels
+
+
+class BreakLoop(LoopControl):
+    pass
+
+
+class ContinueLoop(LoopControl):
+    pass
+
+
 class ShellSyntaxError(ShellError):
     def __init__(self, message):
         super().__init__(message, 2)

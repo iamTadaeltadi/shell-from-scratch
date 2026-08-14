@@ -198,3 +198,39 @@ class LoopTests(ShellCase):
     def test_nested_loops(self):
         source = "a=0; while [ $a -lt 2 ]; do b=0; while [ $b -lt 2 ]; do echo $a$b; b=$((b + 1)); done; a=$((a + 1)); done"
         self.assertEqual(self.sh(source)[1], "00\n01\n10\n11\n")
+
+
+class BreakContinueTests(ShellCase):
+    def test_break_leaves_the_loop(self):
+        self.assertEqual(self.sh("i=0; while true; do i=$((i + 1)); if [ $i -eq 3 ]; then break; fi; echo $i; done; echo end")[1], "1\n2\nend\n")
+
+    def test_continue_skips_the_rest_of_the_body(self):
+        self.assertEqual(self.sh("i=0; while [ $i -lt 4 ]; do i=$((i + 1)); [ $i -eq 2 ] && continue; echo $i; done")[1], "1\n3\n4\n")
+
+    def test_levels(self):
+        source = "a=0; while [ $a -lt 3 ]; do a=$((a + 1)); b=0; while true; do b=$((b + 1)); %s; echo $a$b; done; echo outer$a; done"
+        self.assertEqual(self.sh(source % "[ $b -eq 2 ] && break")[1], "11\nouter1\n21\nouter2\n31\nouter3\n")
+        self.assertEqual(self.sh("a=0; " + source % "[ $b -eq 2 ] && break 2")[1], "11\n")
+        self.assertEqual(self.sh("a=0; " + source % "[ $b -eq 2 ] && continue 2")[1], "11\n21\n31\n")
+
+    def test_level_larger_than_the_nesting(self):
+        self.assertEqual(self.sh("while true; do break 5; done; echo out")[1], "out\n")
+
+    def test_status_after_break(self):
+        self.assertEqual(self.sh("while true; do false; break; done")[0], 0)
+
+    def test_outside_a_loop(self):
+        self.assertEqual(self.sh("break; echo next"), (0, "next\n", "break: only meaningful in a `for', `while', or `until' loop\n"))
+        self.assertEqual(self.sh("continue")[2], "continue: only meaningful in a `for', `while', or `until' loop\n")
+
+    def test_bad_arguments(self):
+        self.assertEqual(self.sh("while true; do break 0 || break; done")[2], "break: 0: loop count out of range\n")
+        self.assertEqual(self.sh("while true; do break x || break; done")[2], "break: x: loop count out of range\n")
+        self.assertEqual(self.sh("while true; do break 1 2 || break; done")[2], "break: too many arguments\n")
+
+    def test_break_inside_a_pipeline_stage_stays_there(self):
+        self.assertEqual(self.sh("n=0; while [ $n -lt 2 ]; do n=$((n + 1)); break | cat; echo $n; done")[1], "1\n2\n")
+
+    def test_break_in_eval_and_source(self):
+        self.write_file("stop.sh", "break\n")
+        self.assertEqual(self.sh("while true; do eval break; done; while true; do source stop.sh; done; echo ok")[1], "ok\n")

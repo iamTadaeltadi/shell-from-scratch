@@ -1,5 +1,5 @@
 from app.builtins.registry import builtin
-from app.errors import ExitShell, ShellError
+from app.errors import BreakLoop, ContinueLoop, ExitShell, ShellError
 
 
 def parse_status(name, text):
@@ -24,3 +24,26 @@ def true(shell, args):
 @builtin("false")
 def false(shell, args):
     return 1
+
+
+def loop_levels(shell, name, args):
+    if len(args) > 1:
+        raise ShellError("%s: too many arguments" % name)
+    levels = 1
+    if args:
+        if not args[0].isdigit() or int(args[0]) < 1:
+            raise ShellError("%s: %s: loop count out of range" % (name, args[0]))
+        levels = int(args[0])
+    if shell.loop_depth == 0:
+        raise ShellError("%s: only meaningful in a `for', `while', or `until' loop" % name, 0)
+    return min(levels, shell.loop_depth)
+
+
+@builtin("break")
+def break_(shell, args):
+    raise BreakLoop(loop_levels(shell, "break", args))
+
+
+@builtin("continue")
+def continue_(shell, args):
+    raise ContinueLoop(loop_levels(shell, "continue", args))

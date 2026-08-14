@@ -3,7 +3,7 @@ import signal
 import sys
 import traceback
 
-from app.errors import ExitShell
+from app.errors import ExitShell, LoopControl
 from app.jobs import exit_code
 
 RESET_SIGNALS = (signal.SIGPIPE, signal.SIGINT, signal.SIGQUIT, signal.SIGTSTP, signal.SIGTTIN, signal.SIGTTOU)
@@ -22,6 +22,8 @@ def fork_child(action):
         status = action()
     except ExitShell as request:
         status = request.status
+    except LoopControl:
+        status = 0
     except BaseException:
         traceback.print_exc()
     finally:

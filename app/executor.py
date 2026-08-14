@@ -1,7 +1,7 @@
 import os
 
 from app.builtins import BUILTINS
-from app.errors import ShellError
+from app.errors import BreakLoop, ContinueLoop, ShellError
 from app.expand import Expander
 from app.nodes import AndOr, Group, If, Loop, Negated, Pipeline, Sequence, Simple, Subshell
 from app.output import err
@@ -115,8 +115,25 @@ class Executor:
     def _repeat(self, node):
         status = 0
         while (self.run(node.condition) == 0) != node.until:
-            status = self.run(node.body)
+            status, stop = self._iteration(node.body, status)
+            if stop:
+                break
         return status
+
+    def _iteration(self, body, status):
+        self.shell.loop_depth += 1
+        try:
+            return self.run(body), False
+        except BreakLoop as control:
+            if control.levels > 1:
+                raise BreakLoop(control.levels - 1)
+            return 0, True
+        except ContinueLoop as control:
+            if control.levels > 1:
+                raise ContinueLoop(control.levels - 1)
+            return 0, False
+        finally:
+            self.shell.loop_depth -= 1
 
     def _negated(self, node, replace):
         return 0 if self.run(node.command) else 1

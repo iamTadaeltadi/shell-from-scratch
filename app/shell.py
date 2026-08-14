@@ -21,6 +21,7 @@ class Shell:
         self.status = 0
         self._executor = None
         self.aliases = {}
+        self.loop_depth = 0
         self.directory_stack = []
         self.interactive = False
         self.last_background = None
@@ -56,6 +57,7 @@ class Shell:
     def enter_subshell(self):
         self.jobs = JobTable()
         self.interactive = False
+        self.loop_depth = 0
 
     def run(self, source):
         from app.interpreter import run_source
