@@ -234,3 +234,53 @@ class BreakContinueTests(ShellCase):
     def test_break_in_eval_and_source(self):
         self.write_file("stop.sh", "break\n")
         self.assertEqual(self.sh("while true; do eval break; done; while true; do source stop.sh; done; echo ok")[1], "ok\n")
+
+
+class ForTests(ShellCase):
+    def test_parse(self):
+        from app.errors import ShellSyntaxError
+        from app.nodes import For
+        from tests.test_parser import word
+
+        node = one("for x in a b; do echo $x; done")
+        self.assertEqual((type(node), node.name, node.words), (For, "x", [word("a"), word("b")]))
+        self.assertEqual(one("for x in; do a; done").words, [])
+        self.assertIsNone(one("for x; do a; done").words)
+        self.assertIsNone(one("for x do a; done").words)
+        self.assertEqual(one("for x in a b\ndo\na\ndone").words, [word("a"), word("b")])
+        for source in ("for", "for x", "for x in a", "for x in a; do", "for x in a; do b"):
+            with self.subTest(source=source):
+                with self.assertRaises(IncompleteInput):
+                    parse(source)
+        with self.assertRaises(ShellSyntaxError) as caught:
+            parse("for 1x in a; do b; done")
+        self.assertEqual(caught.exception.message, "`1x': not a valid identifier")
+
+    def test_iterates_over_words(self):
+        self.assertEqual(self.sh("for name in ada grace linus; do echo hi $name; done")[1], "hi ada\nhi grace\nhi linus\n")
+
+    def test_words_are_expanded(self):
+        self.shell.set("LIST", "x y")
+        for name in ("b.txt", "a.txt"):
+            self.write_file(name, "")
+        self.assertEqual(self.sh("for item in $LIST \"$LIST\" *.txt {1..2}; do echo [$item]; done")[1], "[x]\n[y]\n[x y]\n[a.txt]\n[b.txt]\n[1]\n[2]\n")
+
+    def test_empty_list_runs_nothing(self):
+        self.assertEqual(self.sh("for x in $NOTHING; do echo never; done; echo after"), (0, "after\n", ""))
+
+    def test_variable_keeps_its_last_value(self):
+        self.sh("for x in 1 2 3; do true; done")
+        self.assertEqual(self.shell.get("x"), "3")
+
+    def test_break_and_continue(self):
+        self.assertEqual(self.sh("for x in 1 2 3 4; do [ $x = 2 ] && continue; [ $x = 4 ] && break; echo $x; done")[1], "1\n3\n")
+
+    def test_nested_with_break_levels(self):
+        self.assertEqual(self.sh("for a in 1 2; do for b in x y; do [ $b = y ] && continue 2; echo $a$b; done; done")[1], "1x\n2x\n")
+
+    def test_redirect_and_pipeline(self):
+        self.assertEqual(self.sh("for x in b a c; do echo $x; done | sort > out.txt; cat out.txt")[1], "a\nb\nc\n")
+
+    def test_command_substitution_list(self):
+        self.write_file("list.txt", "one\ntwo\n")
+        self.assertEqual(self.sh("for line in $(cat list.txt); do echo \"<$line>\"; done")[1], "<one>\n<two>\n")

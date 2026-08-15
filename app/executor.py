@@ -3,7 +3,7 @@ import os
 from app.builtins import BUILTINS
 from app.errors import BreakLoop, ContinueLoop, ShellError
 from app.expand import Expander
-from app.nodes import AndOr, Group, If, Loop, Negated, Pipeline, Sequence, Simple, Subshell
+from app.nodes import AndOr, For, Group, If, Loop, Negated, Pipeline, Sequence, Simple, Subshell
 from app.output import err
 from app.paths import find_program
 from app.process import fork_child, wait_for
@@ -21,6 +21,7 @@ class Executor:
             Subshell: self._subshell,
             If: self._if,
             Loop: self._loop,
+            For: self._for,
             Pipeline: self._pipeline,
             Simple: self._simple,
         }
@@ -115,6 +116,27 @@ class Executor:
     def _repeat(self, node):
         status = 0
         while (self.run(node.condition) == 0) != node.until:
+            status, stop = self._iteration(node.body, status)
+            if stop:
+                break
+        return status
+
+    def _for(self, node, replace):
+        return self._redirected(node, lambda: self._each(node))
+
+    def _each(self, node):
+        shell = self.shell
+        if node.words is None:
+            values = list(shell.positional)
+        else:
+            try:
+                values = Expander(shell).words(node.words)
+            except ShellError as error:
+                err(error.message + "\n")
+                return error.status
+        status = 0
+        for value in values:
+            shell.set(node.name, value)
             status, stop = self._iteration(node.body, status)
             if stop:
                 break

@@ -3,9 +3,10 @@ from dataclasses import replace
 
 from app.errors import IncompleteInput, ShellSyntaxError
 from app.lexer import NEWLINE, OPERATOR, REDIRECT, WORD, Part, tokenize
-from app.nodes import AndOr, Group, If, Loop, Negated, Pipeline, Redirect, Sequence, Simple, Subshell, Word
+from app.nodes import AndOr, For, Group, If, Loop, Negated, Pipeline, Redirect, Sequence, Simple, Subshell, Word
 
 CLOSERS = ("then", "elif", "else", "fi", "do", "done", "esac", "}")
+IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\Z")
 ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
 
 
@@ -127,6 +128,26 @@ class Parser:
         condition = self._block("do")
         return self._with_redirects(Loop(condition, self._do_block(), until))
 
+    def _for(self):
+        self._advance()
+        token = self._current()
+        if token is None:
+            raise self._unexpected()
+        if token.plain is None or not IDENTIFIER.match(token.plain):
+            raise ShellSyntaxError("`%s': not a valid identifier" % self.source[token.start : token.end])
+        name = self._advance().plain
+        self._skip_newlines()
+        words = None
+        if self._is_word("in"):
+            self._advance()
+            words = []
+            while self._current() is not None and self._current().kind == WORD:
+                words.append(Word(self._advance().parts))
+        if self._is_operator(";"):
+            self._advance()
+        self._skip_newlines()
+        return self._with_redirects(For(name, words, self._do_block()))
+
     def _sequence(self, stop=()):
         items = []
         texts = []
@@ -178,6 +199,8 @@ class Parser:
             return self._if()
         if self._is_word("while", "until"):
             return self._loop()
+        if self._is_word("for"):
+            return self._for()
         if self._is_word(*CLOSERS):
             raise self._unexpected()
         return self._simple()

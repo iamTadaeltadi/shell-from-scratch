@@ -21,6 +21,7 @@ class Shell:
         self.status = 0
         self._executor = None
         self.aliases = {}
+        self.positional = []
         self.loop_depth = 0
         self.directory_stack = []
         self.interactive = False

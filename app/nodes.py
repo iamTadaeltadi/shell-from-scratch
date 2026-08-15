@@ -53,6 +53,14 @@ class Loop:
 
 
 @dataclass
+class For:
+    name: str
+    words: list
+    body: object
+    redirects: list = field(default_factory=list)
+
+
+@dataclass
 class Negated:
     command: object
 
