@@ -61,6 +61,13 @@ class For:
 
 
 @dataclass
+class Case:
+    word: Word
+    arms: list
+    redirects: list = field(default_factory=list)
+
+
+@dataclass
 class Negated:
     command: object
 

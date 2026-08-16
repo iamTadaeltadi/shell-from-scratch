@@ -284,3 +284,59 @@ class ForTests(ShellCase):
     def test_command_substitution_list(self):
         self.write_file("list.txt", "one\ntwo\n")
         self.assertEqual(self.sh("for line in $(cat list.txt); do echo \"<$line>\"; done")[1], "<one>\n<two>\n")
+
+
+class CaseTests(ShellCase):
+    def test_parse(self):
+        from app.nodes import Case
+        from tests.test_parser import word
+
+        node = one("case $x in a|b) one;; (c) two;; *) three; four;; esac")
+        self.assertIsInstance(node, Case)
+        self.assertEqual([patterns for patterns, _ in node.arms], [[word("a"), word("b")], [word("c")], [word("*")]])
+        self.assertEqual(len(node.arms[2][1].items), 2)
+        self.assertEqual(one("case x in esac").arms, [])
+        self.assertEqual(len(one("case x in\n a)\n  one\n  ;;\n b) two\nesac").arms), 2)
+        for source in ("case x", "case x in", "case x in a)", "case x in a) b;;"):
+            with self.subTest(source=source):
+                with self.assertRaises(IncompleteInput):
+                    parse(source)
+
+    def run_case(self, value):
+        self.shell.set("value", value)
+        source = "case $value in start|begin) echo starting;; st*) echo other-st;; [0-9]) echo digit;; ?) echo single;; *) echo unknown;; esac"
+        return self.sh(source)[1]
+
+    def test_first_matching_arm_runs(self):
+        self.assertEqual(self.run_case("start"), "starting\n")
+        self.assertEqual(self.run_case("begin"), "starting\n")
+        self.assertEqual(self.run_case("stop"), "other-st\n")
+        self.assertEqual(self.run_case("7"), "digit\n")
+        self.assertEqual(self.run_case("x"), "single\n")
+        self.assertEqual(self.run_case("anything else"), "unknown\n")
+
+    def test_no_match(self):
+        self.assertEqual(self.sh("case x in y) echo no;; esac"), (0, "", ""))
+
+    def test_status(self):
+        self.assertEqual(self.sh("false; case x in x) ;; esac")[0], 0)
+        self.assertEqual(self.sh("case x in x) sh -c 'exit 4';; esac")[0], 4)
+
+    def test_quoted_patterns_are_literal(self):
+        self.assertEqual(self.sh("case 'a*' in 'a*') echo exact;; esac; case abc in 'a*') echo wrong;; a*) echo glob;; esac")[1], "exact\nglob\n")
+
+    def test_patterns_are_expanded(self):
+        self.shell.set("want", "blue")
+        self.assertEqual(self.sh("case blue in $want) echo match;; esac; case ~ in $HOME) echo home;; esac")[1], "match\nhome\n")
+
+    def test_subject_is_not_split(self):
+        self.shell.set("text", "two words")
+        self.assertEqual(self.sh("case $text in 'two words') echo whole;; esac")[1], "whole\n")
+
+    def test_option_parsing_idiom(self):
+        source = "for arg in -v --name file.txt; do case $arg in -v|--verbose) echo verbose;; --*) echo long ${arg#--};; *) echo file $arg;; esac; done"
+        self.assertEqual(self.sh(source)[1], "verbose\nlong name\nfile file.txt\n")
+
+    def test_redirect(self):
+        self.sh("case a in a) echo one; echo two;; esac > out.txt")
+        self.assertEqual(self.read_file("out.txt"), "one\ntwo\n")

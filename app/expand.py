@@ -141,6 +141,13 @@ class Expander:
         self.status = None
 
     def fields(self, word, split=True):
+        return self.finish(self.collect(word, split), split)
+
+    def pattern(self, word):
+        chunks = [chunk for field in self.collect(word, False) for chunk in field]
+        return "".join(glob.escape(piece) if quoted else piece for piece, quoted in chunks)
+
+    def collect(self, word, split):
         fields = [[]]
         for index, part in enumerate(word.parts):
             if not part.expand:
@@ -158,7 +165,7 @@ class Expander:
                     self.split_into(fields, value)
                 else:
                     fields[-1].append((value, part.quoted))
-        return self.finish(fields, split)
+        return fields
 
     def split_into(self, fields, value):
         ifs = self.shell.get("IFS", WHITESPACE)

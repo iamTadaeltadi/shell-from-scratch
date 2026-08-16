@@ -3,7 +3,7 @@ from dataclasses import replace
 
 from app.errors import IncompleteInput, ShellSyntaxError
 from app.lexer import NEWLINE, OPERATOR, REDIRECT, WORD, Part, tokenize
-from app.nodes import AndOr, For, Group, If, Loop, Negated, Pipeline, Redirect, Sequence, Simple, Subshell, Word
+from app.nodes import AndOr, Case, For, Group, If, Loop, Negated, Pipeline, Redirect, Sequence, Simple, Subshell, Word
 
 CLOSERS = ("then", "elif", "else", "fi", "do", "done", "esac", "}")
 IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\Z")
@@ -148,6 +148,36 @@ class Parser:
         self._skip_newlines()
         return self._with_redirects(For(name, words, self._do_block()))
 
+    def _word(self):
+        token = self._current()
+        if token is None or token.kind != WORD:
+            raise self._unexpected()
+        return Word(self._advance().parts)
+
+    def _case(self):
+        self._advance()
+        subject = self._word()
+        self._skip_newlines()
+        self._expect_word("in")
+        self._skip_newlines()
+        arms = []
+        while not self._is_word("esac"):
+            if self._is_operator("("):
+                self._advance()
+            patterns = [self._word()]
+            while self._is_operator("|"):
+                self._advance()
+                patterns.append(self._word())
+            if not self._is_operator(")"):
+                raise self._unexpected()
+            self._advance()
+            arms.append((patterns, self._sequence((";;", "esac"))))
+            if self._is_operator(";;"):
+                self._advance()
+            self._skip_newlines()
+        self._advance()
+        return self._with_redirects(Case(subject, arms))
+
     def _sequence(self, stop=()):
         items = []
         texts = []
@@ -201,6 +231,8 @@ class Parser:
             return self._loop()
         if self._is_word("for"):
             return self._for()
+        if self._is_word("case"):
+            return self._case()
         if self._is_word(*CLOSERS):
             raise self._unexpected()
         return self._simple()

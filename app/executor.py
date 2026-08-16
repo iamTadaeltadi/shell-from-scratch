@@ -1,9 +1,10 @@
+import fnmatch
 import os
 
 from app.builtins import BUILTINS
 from app.errors import BreakLoop, ContinueLoop, ShellError
 from app.expand import Expander
-from app.nodes import AndOr, For, Group, If, Loop, Negated, Pipeline, Sequence, Simple, Subshell
+from app.nodes import AndOr, Case, For, Group, If, Loop, Negated, Pipeline, Sequence, Simple, Subshell
 from app.output import err
 from app.paths import find_program
 from app.process import fork_child, wait_for
@@ -22,6 +23,7 @@ class Executor:
             If: self._if,
             Loop: self._loop,
             For: self._for,
+            Case: self._case,
             Pipeline: self._pipeline,
             Simple: self._simple,
         }
@@ -141,6 +143,21 @@ class Executor:
             if stop:
                 break
         return status
+
+    def _case(self, node, replace):
+        return self._redirected(node, lambda: self._match(node))
+
+    def _match(self, node):
+        expander = Expander(self.shell)
+        try:
+            subject = expander.single(node.word)
+            for patterns, body in node.arms:
+                if any(fnmatch.fnmatchcase(subject, expander.pattern(pattern)) for pattern in patterns):
+                    return self.run(body) if body.items else 0
+        except ShellError as error:
+            err(error.message + "\n")
+            return error.status
+        return 0
 
     def _iteration(self, body, status):
         self.shell.loop_depth += 1
