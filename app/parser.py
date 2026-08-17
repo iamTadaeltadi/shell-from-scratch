@@ -3,7 +3,7 @@ from dataclasses import replace
 
 from app.errors import IncompleteInput, ShellSyntaxError
 from app.lexer import NEWLINE, OPERATOR, REDIRECT, WORD, Part, tokenize
-from app.nodes import AndOr, Case, For, Group, If, Loop, Negated, Pipeline, Redirect, Sequence, Simple, Subshell, Word
+from app.nodes import AndOr, Case, For, Function, Group, If, Loop, Negated, Pipeline, Redirect, Sequence, Simple, Subshell, Word
 
 CLOSERS = ("then", "elif", "else", "fi", "do", "done", "esac", "}")
 IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\Z")
@@ -178,6 +178,37 @@ class Parser:
         self._advance()
         return self._with_redirects(Case(subject, arms))
 
+    def _starts_function(self):
+        token = self._current()
+        following = self.tokens[self.index + 1 : self.index + 3]
+        return (
+            token is not None
+            and token.plain is not None
+            and [(item.kind, item.text) for item in following] == [(OPERATOR, "("), (OPERATOR, ")")]
+        )
+
+    def _function(self):
+        if self._is_word("function"):
+            self._advance()
+            name = self._word_text()
+            if self._is_operator("("):
+                self._advance()
+                if not self._is_operator(")"):
+                    raise self._unexpected()
+                self._advance()
+        else:
+            name = self._word_text()
+            self._advance()
+            self._advance()
+        self._skip_newlines()
+        return Function(name, self._command())
+
+    def _word_text(self):
+        token = self._current()
+        if token is None or token.plain is None:
+            raise self._unexpected()
+        return self._advance().plain
+
     def _sequence(self, stop=()):
         items = []
         texts = []
@@ -233,6 +264,8 @@ class Parser:
             return self._for()
         if self._is_word("case"):
             return self._case()
+        if self._is_word("function") or self._starts_function():
+            return self._function()
         if self._is_word(*CLOSERS):
             raise self._unexpected()
         return self._simple()

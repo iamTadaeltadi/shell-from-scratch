@@ -68,6 +68,12 @@ class Case:
 
 
 @dataclass
+class Function:
+    name: str
+    body: object
+
+
+@dataclass
 class Negated:
     command: object
 

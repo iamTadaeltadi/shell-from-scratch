@@ -1,14 +1,19 @@
 import fnmatch
 import os
+import sys
 
 from app.builtins import BUILTINS
-from app.errors import BreakLoop, ContinueLoop, ShellError
+from app.errors import BreakLoop, ContinueLoop, ReturnFunction, ShellError
 from app.expand import Expander
-from app.nodes import AndOr, Case, For, Group, If, Loop, Negated, Pipeline, Sequence, Simple, Subshell
+from app.nodes import AndOr, Case, For, Function, Group, If, Loop, Negated, Pipeline, Sequence, Simple, Subshell
 from app.output import err
 from app.paths import find_program
 from app.process import fork_child, wait_for
 from app.redirect import Redirector, redirected
+
+MAX_FUNCTION_DEPTH = 100
+
+sys.setrecursionlimit(max(sys.getrecursionlimit(), 20000))
 
 
 class Executor:
@@ -24,6 +29,7 @@ class Executor:
             Loop: self._loop,
             For: self._for,
             Case: self._case,
+            Function: self._function,
             Pipeline: self._pipeline,
             Simple: self._simple,
         }
@@ -220,8 +226,11 @@ class Executor:
             return self._in_shell(plans, lambda: expander.status or 0)
         return self.run_argv(argv, plans, assignments, replace)
 
-    def run_argv(self, argv, plans=(), assignments=(), replace=False):
+    def run_argv(self, argv, plans=(), assignments=(), replace=False, functions=True):
         shell = self.shell
+        body = shell.functions.get(argv[0]) if functions else None
+        if body is not None:
+            return self._in_shell(plans, lambda: self._with_variables(assignments, lambda: self._call(body, argv)))
         handler = BUILTINS.get(argv[0])
         if handler is not None:
             return self._in_shell(plans, lambda: self._with_variables(assignments, lambda: handler(shell, argv[1:])))
@@ -232,6 +241,26 @@ class Executor:
         if replace:
             return self._exec(path, argv, plans, environment)
         return wait_for(fork_child(lambda: self._exec(path, argv, plans, environment)))
+
+    def _function(self, node, replace):
+        self.shell.functions[node.name] = node.body
+        return 0
+
+    def _call(self, body, argv):
+        shell = self.shell
+        if shell.function_depth >= MAX_FUNCTION_DEPTH:
+            raise ShellError("%s: maximum function nesting level exceeded (%d)" % (argv[0], MAX_FUNCTION_DEPTH))
+        saved = (shell.positional, shell.loop_depth)
+        shell.positional = argv[1:]
+        shell.loop_depth = 0
+        shell.function_depth += 1
+        try:
+            return self.run(body)
+        except ReturnFunction as request:
+            return request.status
+        finally:
+            shell.function_depth -= 1
+            shell.positional, shell.loop_depth = saved
 
     def _with_variables(self, assignments, action):
         shell = self.shell

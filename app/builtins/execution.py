@@ -33,7 +33,7 @@ def command(shell, args):
         args = args[1:]
     if not args:
         return 0
-    return shell.executor.run_argv(args)
+    return shell.executor.run_argv(args, functions=False)
 
 
 @builtin("builtin")
