@@ -2,7 +2,7 @@ import os
 
 from app.builtins.info import describe
 from app.builtins.registry import BUILTINS, builtin
-from app.errors import ShellError
+from app.errors import ReturnFunction, ShellError
 from app.output import err, out
 from app.paths import find_program
 from app.repl import run_stream
@@ -71,5 +71,11 @@ def source(shell, args):
         handle = open(find_script(shell, args[0]), encoding="utf-8", errors="surrogateescape")
     except OSError as error:
         raise ShellError("%s: %s" % (args[0], error.strerror))
-    with handle:
-        return run_stream(shell, handle.readline)
+    shell.source_depth += 1
+    try:
+        with handle:
+            return run_stream(shell, handle.readline)
+    except ReturnFunction as request:
+        return request.status
+    finally:
+        shell.source_depth -= 1

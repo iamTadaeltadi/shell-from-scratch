@@ -1,5 +1,5 @@
 from app.builtins.registry import builtin
-from app.errors import BreakLoop, ContinueLoop, ExitShell, ShellError
+from app.errors import BreakLoop, ContinueLoop, ExitShell, ReturnFunction, ShellError
 
 
 def parse_status(name, text):
@@ -47,3 +47,13 @@ def break_(shell, args):
 @builtin("continue")
 def continue_(shell, args):
     raise ContinueLoop(loop_levels(shell, "continue", args))
+
+
+@builtin("return")
+def return_(shell, args):
+    if len(args) > 1:
+        raise ShellError("return: too many arguments")
+    status = parse_status("return", args[0]) if args else shell.status
+    if not shell.function_depth and not shell.source_depth:
+        raise ShellError("return: can only `return' from a function or sourced script")
+    raise ReturnFunction(status)

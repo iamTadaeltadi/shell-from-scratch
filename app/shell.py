@@ -23,6 +23,7 @@ class Shell:
         self.aliases = {}
         self.functions = {}
         self.function_depth = 0
+        self.source_depth = 0
         self.positional = []
         self.loop_depth = 0
         self.directory_stack = []
