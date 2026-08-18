@@ -11,12 +11,27 @@ from app.nodes import Word
 from app.process import fork_child, wait_for
 
 NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
-SPECIAL = "?$!0"
+SPECIAL = "?$!#@*-0123456789"
+DIGITS = re.compile(r"\d+")
 WHITESPACE = " \t\n"
 OPERATORS = (":-", ":=", ":+", ":?", "-", "=", "+", "?", "##", "#", "%%", "%")
 SUBSTITUTION = re.compile(r"[$`]")
 BACKTICK_ESCAPE = re.compile(r"\\([$`\\])")
 GLOB = re.compile(r"[*?\[]")
+
+
+class Positional(list):
+    def __init__(self, items, star):
+        super().__init__(items)
+        self.star = star
+
+
+class Field(list):
+    vanish = False
+
+
+def flatten(value):
+    return " ".join(value) if isinstance(value, Positional) else value
 
 
 def split_tilde(shell, text):
@@ -148,7 +163,7 @@ class Expander:
         return "".join(glob.escape(piece) if quoted else piece for piece, quoted in chunks)
 
     def collect(self, word, split):
-        fields = [[]]
+        fields = [Field()]
         for index, part in enumerate(word.parts):
             if not part.expand:
                 fields[-1].append((part.text, True))
@@ -161,11 +176,29 @@ class Expander:
                 if home:
                     fields[-1].append((home, True))
             for value, expanded in self.scan(text):
-                if expanded and split and not part.quoted:
+                if isinstance(value, Positional):
+                    self.spread(fields, value, part.quoted, split)
+                elif expanded and split and not part.quoted:
                     self.split_into(fields, value)
                 else:
                     fields[-1].append((value, part.quoted))
         return fields
+
+    def spread(self, fields, values, quoted, split):
+        if not split:
+            fields[-1].append((" ".join(values), quoted))
+        elif quoted and values.star:
+            fields[-1].append((self.shell.get("IFS", " ")[:1].join(values), True))
+        elif quoted and not values:
+            fields[-1].vanish = True
+        else:
+            for index, item in enumerate(values):
+                if index:
+                    fields.append(Field())
+                if quoted:
+                    fields[-1].append((item, True))
+                else:
+                    self.split_into(fields, item)
 
     def split_into(self, fields, value):
         ifs = self.shell.get("IFS", WHITESPACE)
@@ -174,13 +207,13 @@ class Expander:
             return
         pieces, leading, trailing = split_ifs(value, ifs)
         if leading and fields[-1]:
-            fields.append([])
+            fields.append(Field())
         for index, piece in enumerate(pieces):
             if index:
-                fields.append([])
+                fields.append(Field())
             fields[-1].append((piece, not piece))
         if trailing and pieces:
-            fields.append([])
+            fields.append(Field())
 
     def words(self, words):
         return [field for word in words for expanded in expand_braces(word) for field in self.fields(expanded)]
@@ -198,7 +231,7 @@ class Expander:
                 if matches:
                     result.extend(matches)
                     continue
-            if text or any(quoted for _, quoted in chunks):
+            if text or (any(quoted for _, quoted in chunks) and not chunks.vanish):
                 result.append(text)
         return result
 
@@ -253,7 +286,7 @@ class Expander:
         if text.startswith("(", at + 1):
             end = Lexer(text)._substitution_end(at)
             if text.startswith("((", at + 1) and text.endswith("))", at, end):
-                expression = "".join(value for value, _ in self.scan(text[at + 3 : end - 2]))
+                expression = "".join(flatten(value) for value, _ in self.scan(text[at + 3 : end - 2]))
                 return str(evaluate(self.shell, expression)), end
             return self.command_output(text[at + 2 : end - 1]), end
         if text.startswith("{", at + 1):
@@ -268,7 +301,7 @@ class Expander:
 
     def braced(self, expression):
         if len(expression) > 1 and expression[0] == "#" and self.parameter_name(expression[1:]) == expression[1:]:
-            return str(len(self.parameter(expression[1:])))
+            return str(len(self.plain(expression[1:])))
         name = self.parameter_name(expression)
         if name is None:
             raise ShellError("${%s}: bad substitution" % expression)
@@ -278,7 +311,7 @@ class Expander:
         for operator in OPERATORS:
             if rest.startswith(operator):
                 return self.operate(name, operator, rest[len(operator) :])
-        value = self.parameter(name)
+        value = self.plain(name)
         if rest in ("^", "^^", ",", ",,"):
             return change_case(value, rest)
         if rest.startswith("/"):
@@ -288,7 +321,7 @@ class Expander:
         raise ShellError("${%s}: bad substitution" % expression)
 
     def parameter_name(self, expression):
-        match = NAME.match(expression)
+        match = NAME.match(expression) or DIGITS.match(expression)
         if match:
             return match.group()
         if expression[:1] and expression[0] in SPECIAL:
@@ -296,13 +329,23 @@ class Expander:
         return None
 
     def is_set(self, name):
-        return name in SPECIAL or name in self.shell.variables
+        shell = self.shell
+        if name in ("@", "*"):
+            return bool(shell.positional)
+        if name == "!":
+            return shell.last_background is not None
+        if name.isdigit():
+            return int(name) <= len(shell.positional)
+        return name in SPECIAL or name in shell.variables
+
+    def plain(self, name):
+        return flatten(self.parameter(name))
 
     def text(self, raw):
         return self.single(Word(text_parts(raw)))
 
     def operate(self, name, operator, word):
-        value = self.parameter(name) if self.is_set(name) else None
+        value = self.plain(name) if self.is_set(name) else None
         if operator[0] in "#%":
             return trim(value or "", self.text(word), operator)
         missing = value is None or (operator.startswith(":") and value == "")
@@ -328,8 +371,17 @@ class Expander:
             return str(shell.pid)
         if name == "!":
             return "" if shell.last_background is None else str(shell.last_background)
-        if name == "0":
-            return shell.name
+        if name == "#":
+            return str(len(shell.positional))
+        if name in ("@", "*"):
+            return Positional(shell.positional, name == "*")
+        if name == "-":
+            return ""
+        if name.isdigit():
+            number = int(name)
+            if number == 0:
+                return shell.name
+            return shell.positional[number - 1] if number <= len(shell.positional) else ""
         return shell.get(name, "")
 
 
