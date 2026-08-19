@@ -1,3 +1,5 @@
+import shlex
+
 from app.builtins.registry import builtin
 from app.errors import ShellError
 from app.output import err, out
@@ -89,3 +91,28 @@ def unset(shell, args):
             err("unset: `%s': not a valid identifier\n" % name)
             status = 1
     return status
+
+
+@builtin("shift")
+def shift(shell, args):
+    if len(args) > 1:
+        raise ShellError("shift: too many arguments")
+    count = 1
+    if args:
+        if not args[0].isdigit():
+            raise ShellError("shift: %s: numeric argument required" % args[0])
+        count = int(args[0])
+    if count > len(shell.positional):
+        return 1
+    shell.positional = shell.positional[count:]
+    return 0
+
+
+@builtin("set")
+def set_(shell, args):
+    if not args:
+        for name in sorted(shell.variables):
+            out("%s=%s\n" % (name, shlex.quote(shell.variables[name])))
+        return 0
+    shell.positional = list(args[1:] if args[0] == "--" else args)
+    return 0

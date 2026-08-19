@@ -70,3 +70,52 @@ class FunctionArgumentTests(ExpansionCase):
 
     def test_zero_stays_the_shell_name(self):
         self.assertEqual(self.sh("f() { echo $0; }; f arg")[1], "shell\n")
+
+
+class ShiftTests(ExpansionCase):
+    def setUp(self):
+        super().setUp()
+        self.shell.positional = ["a", "b", "c", "d"]
+
+    def test_drops_the_first_argument(self):
+        self.assertEqual(self.sh("shift; echo $# $1")[1], "3 b\n")
+
+    def test_count(self):
+        self.assertEqual(self.sh("shift 3; echo $@")[1], "d\n")
+        self.assertEqual(self.call("shift", "0"), (0, "", ""))
+
+    def test_too_many_fails_without_changing_anything(self):
+        self.assertEqual(self.call("shift", "5"), (1, "", ""))
+        self.assertEqual(self.shell.positional, ["a", "b", "c", "d"])
+
+    def test_bad_arguments(self):
+        self.assertEqual(self.call("shift", "x"), (1, "", "shift: x: numeric argument required"))
+        self.assertEqual(self.call("shift", "1", "2"), (1, "", "shift: too many arguments"))
+
+    def test_loop_over_arguments(self):
+        self.assertEqual(self.sh("while [ $# -gt 0 ]; do echo $1; shift; done")[1], "a\nb\nc\nd\n")
+
+    def test_shift_inside_a_function_only_touches_its_arguments(self):
+        self.assertEqual(self.sh("f() { shift; echo $1; }; f x y; echo $1")[1], "y\na\n")
+
+
+class SetTests(ExpansionCase):
+    def test_replaces_the_arguments(self):
+        self.assertEqual(self.sh("set -- one 'two words'; echo $# \"$2\"")[1], "2 two words\n")
+        self.assertEqual(self.sh("set x y z; echo $3")[1], "z\n")
+
+    def test_double_dash_alone_clears_them(self):
+        self.shell.positional = ["a"]
+        self.sh("set --")
+        self.assertEqual(self.shell.positional, [])
+
+    def test_arguments_may_start_with_a_dash_after_double_dash(self):
+        self.sh("set -- -n value")
+        self.assertEqual(self.shell.positional, ["-n", "value"])
+
+    def test_without_arguments_lists_variables(self):
+        self.shell.variables = {"B": "two words", "A": "1"}
+        self.assertEqual(self.call("set"), (0, "A=1\nB='two words'\n", ""))
+
+    def test_splitting_a_value_into_arguments(self):
+        self.assertEqual(self.sh("line='10 20 30'; set -- $line; echo $(($1 + $2 + $3))")[1], "60\n")
