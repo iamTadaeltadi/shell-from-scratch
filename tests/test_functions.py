@@ -103,3 +103,37 @@ class ReturnTests(ShellCase):
 
     def test_return_in_a_pipeline_stage(self):
         self.assertEqual(self.sh("f() { return 3 | cat; echo still; }; f")[1], "still\n")
+
+
+class LocalTests(ShellCase):
+    def test_local_value_disappears_after_the_call(self):
+        self.assertEqual(self.sh("f() { local x=inner; echo $x; }; x=outer; f; echo $x")[1], "inner\nouter\n")
+
+    def test_local_that_did_not_exist_before_is_removed(self):
+        self.sh("f() { local temp=1; }; f")
+        self.assertIsNone(self.shell.get("temp"))
+
+    def test_local_without_a_value_starts_unset(self):
+        self.assertEqual(self.sh("f() { local x; echo [${x-unset}]; x=changed; }; x=outer; f; echo $x")[1], "[unset]\nouter\n")
+
+    def test_plain_assignments_stay_global(self):
+        self.assertEqual(self.sh("f() { local a=1; b=2; }; f; echo [$a] [$b]")[1], "[] [2]\n")
+
+    def test_called_functions_see_the_callers_locals(self):
+        self.assertEqual(self.sh("inner() { echo $v; }; outer() { local v=from-outer; inner; }; outer")[1], "from-outer\n")
+
+    def test_each_call_has_its_own_scope(self):
+        source = "depth() { local n=$1; if [ $n -gt 0 ]; then depth $((n - 1)); fi; echo $n; }; depth 2"
+        self.assertEqual(self.sh(source)[1], "0\n1\n2\n")
+
+    def test_several_names_and_export_state(self):
+        self.sh("export shared=old; f() { local shared=new other=x; }; f")
+        self.assertEqual(self.shell.environment()["shared"], "old")
+        self.assertIsNone(self.shell.get("other"))
+
+    def test_value_restored_after_return(self):
+        self.assertEqual(self.sh("f() { local x=1; return 3; }; x=keep; f; echo $x $?")[1], "keep 3\n")
+
+    def test_errors(self):
+        self.assertEqual(self.sh("local x=1"), (1, "", "local: can only be used in a function\n"))
+        self.assertEqual(self.sh("f() { local 1x=1; }; f"), (1, "", "local: `1x=1': not a valid identifier\n"))

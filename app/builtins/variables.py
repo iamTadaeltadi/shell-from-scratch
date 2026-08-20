@@ -116,3 +116,24 @@ def set_(shell, args):
         return 0
     shell.positional = list(args[1:] if args[0] == "--" else args)
     return 0
+
+
+@builtin("local")
+def local(shell, args):
+    if not shell.function_depth:
+        raise ShellError("local: can only be used in a function")
+    scope = shell.scopes[-1]
+    status = 0
+    for operand in args:
+        name, separator, value = operand.partition("=")
+        if not is_name(name):
+            err("local: `%s': not a valid identifier\n" % operand)
+            status = 1
+            continue
+        if name not in scope:
+            scope[name] = (shell.variables.get(name), name in shell.exported)
+        if separator:
+            shell.set(name, value)
+        else:
+            shell.variables.pop(name, None)
+    return status

@@ -23,6 +23,7 @@ class Shell:
         self.aliases = {}
         self.functions = {}
         self.function_depth = 0
+        self.scopes = []
         self.source_depth = 0
         self.positional = []
         self.loop_depth = 0
@@ -46,6 +47,17 @@ class Shell:
         if value is not None:
             self.variables[name] = value
         self.exported.add(name)
+
+    def leave_scope(self):
+        for name, (value, exported) in self.scopes.pop().items():
+            if value is None:
+                self.variables.pop(name, None)
+            else:
+                self.variables[name] = value
+            if exported:
+                self.exported.add(name)
+            else:
+                self.exported.discard(name)
 
     def environment(self):
         return {name: self.variables[name] for name in self.exported if name in self.variables}

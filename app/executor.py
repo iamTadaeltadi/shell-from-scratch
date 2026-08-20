@@ -254,11 +254,13 @@ class Executor:
         shell.positional = argv[1:]
         shell.loop_depth = 0
         shell.function_depth += 1
+        shell.scopes.append({})
         try:
             return self.run(body)
         except ReturnFunction as request:
             return request.status
         finally:
+            shell.leave_scope()
             shell.function_depth -= 1
             shell.positional, shell.loop_depth = saved
 
