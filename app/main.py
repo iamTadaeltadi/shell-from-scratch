@@ -39,12 +39,14 @@ def read_stdin_line():
     return b"".join(chunks).decode("utf-8", "surrogateescape")
 
 
-def run_script(shell, path):
+def run_script(shell, path, arguments):
     try:
         handle = open(path, encoding="utf-8", errors="surrogateescape")
     except OSError as error:
         err("%s: %s: %s\n" % (shell.name, path, error.strerror))
         return 127
+    shell.name = path
+    shell.positional = list(arguments)
     with handle:
         return run_stream(shell, handle.readline)
 
@@ -58,9 +60,12 @@ def dispatch(shell, argv):
         if len(argv) < 2:
             err("%s: -c: option requires an argument\n" % shell.name)
             return 2
+        if len(argv) > 2:
+            shell.name = argv[2]
+            shell.positional = argv[3:]
         return shell.run(argv[1])
     if argv:
-        return run_script(shell, argv[0])
+        return run_script(shell, argv[0], argv[1:])
     if interactive:
         return interactive_session(shell)
     return run_stream(shell, read_stdin_line)

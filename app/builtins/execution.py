@@ -71,6 +71,9 @@ def source(shell, args):
         handle = open(find_script(shell, args[0]), encoding="utf-8", errors="surrogateescape")
     except OSError as error:
         raise ShellError("%s: %s" % (args[0], error.strerror))
+    saved = shell.positional
+    if len(args) > 1:
+        shell.positional = args[1:]
     shell.source_depth += 1
     try:
         with handle:
@@ -79,3 +82,5 @@ def source(shell, args):
         return request.status
     finally:
         shell.source_depth -= 1
+        if len(args) > 1:
+            shell.positional = saved

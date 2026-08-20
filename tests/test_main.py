@@ -66,3 +66,24 @@ class ScriptFileTests(ShellProcessCase):
     def test_missing_script(self):
         result = self.run_main("nope.sh")
         self.assertEqual((result.returncode, result.stderr), (127, "shell: nope.sh: No such file or directory\n"))
+
+
+class ArgumentTests(ShellProcessCase):
+    def test_script_arguments(self):
+        self.write_file("args.sh", 'echo "$0 got $# arguments"\nfor arg in "$@"; do echo "[$arg]"; done\n')
+        result = self.run_main("args.sh", "one", "two words", "")
+        self.assertEqual(result.stdout, "args.sh got 3 arguments\n[one]\n[two words]\n[]\n")
+
+    def test_command_string_arguments(self):
+        result = self.run_main("-c", 'echo "$0:$1:$2:$#"', "name", "a", "b")
+        self.assertEqual(result.stdout, "name:a:b:2\n")
+        self.assertEqual(self.run_main("-c", 'echo "$0:$#"').stdout, "shell:0\n")
+
+    def test_script_name_is_used_in_error_messages(self):
+        self.write_file("bad.sh", "echo a ) b\n")
+        self.assertEqual(self.run_main("bad.sh").stderr, "bad.sh: syntax error near unexpected token `)'\n")
+
+    def test_source_with_arguments(self):
+        self.write_file("lib.sh", 'echo "lib:$1:$#"\n')
+        self.write_file("main.sh", 'source ./lib.sh x y\necho "main:$1:$#"\nsource ./lib.sh\n')
+        self.assertEqual(self.run_main("main.sh", "outer").stdout, "lib:x:2\nmain:outer:1\nlib:outer:1\n")
