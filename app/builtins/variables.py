@@ -6,6 +6,9 @@ from app.output import err, out
 from app.shell import is_name
 
 
+SHELL_OPTIONS = "efux"
+
+
 def quote(value):
     for char in '\\"$`':
         value = value.replace(char, "\\" + char)
@@ -116,7 +119,18 @@ def set_(shell, args):
         for name in sorted(shell.variables):
             out("%s=%s\n" % (name, shlex.quote(shell.variables[name])))
         return 0
-    shell.positional = list(args[1:] if args[0] == "--" else args)
+    index = 0
+    while index < len(args) and args[index][:1] in ("-", "+") and len(args[index]) > 1 and args[index] != "--":
+        for letter in args[index][1:]:
+            if letter not in SHELL_OPTIONS:
+                raise ShellError("set: %s%s: invalid option" % (args[index][0], letter), 2)
+            if args[index][0] == "-":
+                shell.options.add(letter)
+            else:
+                shell.options.discard(letter)
+        index += 1
+    if index < len(args):
+        shell.positional = list(args[index + 1 :] if args[index] == "--" else args[index:])
     return 0
 
 

@@ -222,10 +222,11 @@ class Expander:
         return "".join(self.fields(word, split=False))
 
     def finish(self, fields, match_files):
+        globbing = "f" not in self.shell.options
         result = []
         for chunks in fields:
             text = "".join(piece for piece, _ in chunks)
-            if match_files and any(GLOB.search(piece) for piece, quoted in chunks if not quoted):
+            if match_files and globbing and any(GLOB.search(piece) for piece, quoted in chunks if not quoted):
                 pattern = "".join(glob.escape(piece) if quoted else piece for piece, quoted in chunks)
                 matches = sorted(glob.glob(pattern))
                 if matches:
@@ -376,13 +377,18 @@ class Expander:
         if name in ("@", "*"):
             return Positional(shell.positional, name == "*")
         if name == "-":
-            return ""
+            return "".join(sorted(shell.options))
         if name.isdigit():
             number = int(name)
             if number == 0:
                 return shell.name
-            return shell.positional[number - 1] if number <= len(shell.positional) else ""
-        return shell.get(name, "")
+            if number <= len(shell.positional):
+                return shell.positional[number - 1]
+        elif name in shell.variables:
+            return shell.variables[name]
+        if "u" in shell.options:
+            raise ShellError("%s: unbound variable" % name)
+        return ""
 
 
 def expand_single(shell, word):

@@ -3,7 +3,7 @@ import os
 import sys
 
 from app.builtins import BUILTINS
-from app.errors import BreakLoop, ContinueLoop, ReturnFunction, ShellError
+from app.errors import BreakLoop, ContinueLoop, ExitShell, ReturnFunction, ShellError
 from app.expand import Expander
 from app.nodes import AndOr, Case, For, Function, Group, If, Loop, Negated, Pipeline, Sequence, Simple, Subshell
 from app.output import err
@@ -19,6 +19,8 @@ sys.setrecursionlimit(max(sys.getrecursionlimit(), 20000))
 class Executor:
     def __init__(self, shell):
         self.shell = shell
+        self.guards = 0
+        self.skipped = False
         self.handlers = {
             Sequence: self._sequence,
             AndOr: self._and_or,
@@ -43,9 +45,19 @@ class Executor:
             if background:
                 status = self._background(item, node.texts[index] if node.texts else "")
             else:
+                self.skipped = False
                 status = self.run(item)
+                if status and "e" in self.shell.options and not self.guards and not self.skipped:
+                    raise ExitShell(status)
             self.shell.status = status
         return status
+
+    def _guarded(self, node):
+        self.guards += 1
+        try:
+            return self.run(node)
+        finally:
+            self.guards -= 1
 
     def _background(self, node, text):
         shell = self.shell
@@ -74,11 +86,15 @@ class Executor:
         return self.run(node, replace=True)
 
     def _and_or(self, node, replace):
-        status = self.run(node.first)
-        for operator, pipeline in node.rest:
+        last = len(node.rest) - 1
+        status = self._guarded(node.first)
+        skipped = True
+        for index, (operator, pipeline) in enumerate(node.rest):
             self.shell.status = status
-            if (operator == "&&") == (status == 0):
-                status = self.run(pipeline)
+            skipped = (operator == "&&") != (status == 0)
+            if not skipped:
+                status = self.run(pipeline) if index == last else self._guarded(pipeline)
+        self.skipped = skipped
         return status
 
     def _plans(self, redirects):
@@ -112,7 +128,7 @@ class Executor:
 
     def _choose(self, node):
         for condition, body in node.clauses:
-            if self.run(condition) == 0:
+            if self._guarded(condition) == 0:
                 return self.run(body)
         if node.otherwise is not None:
             return self.run(node.otherwise)
@@ -123,7 +139,7 @@ class Executor:
 
     def _repeat(self, node):
         status = 0
-        while (self.run(node.condition) == 0) != node.until:
+        while (self._guarded(node.condition) == 0) != node.until:
             status, stop = self._iteration(node.body, status)
             if stop:
                 break
@@ -181,7 +197,9 @@ class Executor:
             self.shell.loop_depth -= 1
 
     def _negated(self, node, replace):
-        return 0 if self.run(node.command) else 1
+        status = 0 if self._guarded(node.command) else 1
+        self.skipped = True
+        return status
 
     def _pipeline(self, node, replace):
         pids = []
@@ -228,6 +246,8 @@ class Executor:
 
     def run_argv(self, argv, plans=(), assignments=(), replace=False, functions=True):
         shell = self.shell
+        if "x" in shell.options:
+            err("+ %s\n" % " ".join(argv))
         body = shell.functions.get(argv[0]) if functions else None
         if body is not None:
             return self._in_shell(plans, lambda: self._with_variables(assignments, lambda: self._call(body, argv)))
