@@ -137,3 +137,27 @@ class LocalTests(ShellCase):
     def test_errors(self):
         self.assertEqual(self.sh("local x=1"), (1, "", "local: can only be used in a function\n"))
         self.assertEqual(self.sh("f() { local 1x=1; }; f"), (1, "", "local: `1x=1': not a valid identifier\n"))
+
+
+class FunctionLookupTests(ShellCase):
+    def test_type_reports_functions_and_keywords(self):
+        self.sh("greet() { echo hi; }")
+        self.assertEqual(self.call("type", "greet", "if", "{", "while")[1], "greet is a function\nif is a shell keyword\n{ is a shell keyword\nwhile is a shell keyword\n")
+
+    def test_function_hides_a_builtin_in_type(self):
+        self.sh("pwd() { echo fake; }")
+        self.assertEqual(self.call("type", "pwd")[1], "pwd is a function\n")
+
+    def test_command_v(self):
+        self.sh("greet() { echo hi; }")
+        self.assertEqual(self.call("command", "-v", "greet", "for")[1], "greet\nfor\n")
+
+    def test_unset_f_removes_a_function(self):
+        self.sh("pwd() { echo fake; }")
+        self.assertEqual(self.call("unset", "-f", "pwd", "never_defined"), (0, "", ""))
+        self.assertEqual(self.call("type", "pwd")[1], "pwd is a shell builtin\n")
+
+    def test_unset_without_f_leaves_functions(self):
+        self.sh("thing() { echo f; }; thing=var")
+        self.call("unset", "thing")
+        self.assertEqual(self.sh("thing; echo [$thing]")[1], "f\n[]\n")

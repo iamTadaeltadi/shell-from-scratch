@@ -82,10 +82,12 @@ def export(shell, args):
 
 @builtin("unset")
 def unset(shell, args):
-    options, operands = split_options("unset", args, "v")
+    options, operands = split_options("unset", args, "vf")
     status = 0
     for name in operands:
-        if is_name(name):
+        if "f" in options:
+            shell.functions.pop(name, None)
+        elif is_name(name):
             shell.unset(name)
         else:
             err("unset: `%s': not a valid identifier\n" % name)

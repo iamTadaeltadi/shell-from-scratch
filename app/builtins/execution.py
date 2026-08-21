@@ -1,6 +1,6 @@
 import os
 
-from app.builtins.info import describe
+from app.builtins.info import KEYWORDS, describe
 from app.builtins.registry import BUILTINS, builtin
 from app.errors import ReturnFunction, ShellError
 from app.output import err, out
@@ -11,7 +11,7 @@ from app.repl import run_stream
 def locate(shell, name):
     if name in shell.aliases:
         return "alias %s='%s'" % (name, shell.aliases[name])
-    if name in BUILTINS:
+    if name in KEYWORDS or name in shell.functions or name in BUILTINS:
         return name
     return find_program(name, shell.get("PATH", ""))
 

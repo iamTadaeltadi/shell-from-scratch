@@ -3,9 +3,34 @@ from app.output import err, out
 from app.paths import find_program
 
 
+KEYWORDS = (
+    "!",
+    "case",
+    "do",
+    "done",
+    "elif",
+    "else",
+    "esac",
+    "fi",
+    "for",
+    "function",
+    "if",
+    "in",
+    "then",
+    "until",
+    "while",
+    "{",
+    "}",
+)
+
+
 def describe(shell, name):
     if name in shell.aliases:
         return "%s is aliased to `%s'" % (name, shell.aliases[name])
+    if name in KEYWORDS:
+        return "%s is a shell keyword" % name
+    if name in shell.functions:
+        return "%s is a function" % name
     if name in BUILTINS:
         return "%s is a shell builtin" % name
     path = find_program(name, shell.get("PATH", ""))
