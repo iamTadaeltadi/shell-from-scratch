@@ -9,7 +9,8 @@ NEWLINE = "newline"
 
 BLANKS = " \t"
 OPERATORS = ("&&", "||", ";;", "|", "&", ";", "(", ")")
-REDIRECTS = ("&>>", "&>", ">>", ">&", "<<<", "<&", ">", "<")
+REDIRECTS = ("&>>", "&>", ">>", ">&", "<<<", "<<-", "<<", "<&", ">", "<")
+HEREDOC_ESCAPES = "\\$`"
 WORD_BREAKS = BLANKS + "\n|&;()<>"
 SPECIAL = "'\"\\$`"
 DOUBLE_QUOTE_ESCAPES = '"\\$`'
@@ -57,13 +58,62 @@ class Lexer:
 
     def tokenize(self):
         tokens = []
+        pending = []
         while True:
             self._skip_blanks()
             start = self.position
             token = self._next()
             if token is None:
+                if pending:
+                    raise IncompleteInput("unexpected end of input while looking for a here-document")
                 return tokens
             tokens.append(replace(token, start=start, end=self.position))
+            if len(tokens) > 1 and tokens[-2].kind == REDIRECT and tokens[-2].text in ("<<", "<<-") and token.kind == WORD:
+                pending.append(len(tokens) - 1)
+            if token.kind == NEWLINE:
+                for index in pending:
+                    tokens[index] = self._here_document(tokens[index], tokens[index - 1].text == "<<-")
+                pending = []
+
+    def _here_document(self, delimiter, strip_tabs):
+        end_marker = "".join(part.text for part in delimiter.parts)
+        literal = any(part.quoted for part in delimiter.parts)
+        lines = []
+        while True:
+            if self.position >= len(self.source):
+                raise IncompleteInput("here-document delimited by end of input (wanted `%s')" % end_marker)
+            newline = self.source.find("\n", self.position)
+            stop = len(self.source) if newline < 0 else newline
+            line = self.source[self.position : stop]
+            self.position = stop + (0 if newline < 0 else 1)
+            if strip_tabs:
+                line = line.lstrip("\t")
+            if line == end_marker:
+                break
+            lines.append(line + "\n")
+        body = "".join(lines)
+        if literal:
+            return replace(delimiter, parts=(Part(body, quoted=True, expand=False),))
+        return replace(delimiter, parts=tuple(merge(self._here_parts(body))))
+
+    def _here_parts(self, body):
+        parts = [Part("", quoted=True)]
+        index = 0
+        start = 0
+        while index < len(body):
+            if body[index] == "\\" and body[index + 1 : index + 2] and body[index + 1] in HEREDOC_ESCAPES:
+                parts.append(Part(body[start:index], quoted=True))
+                parts.append(Part(body[index + 1], quoted=True, expand=False))
+                index += 2
+                start = index
+            elif body[index] == "\\" and body[index + 1 : index + 2] == "\n":
+                parts.append(Part(body[start:index], quoted=True))
+                index += 2
+                start = index
+            else:
+                index += 1
+        parts.append(Part(body[start:], quoted=True))
+        return parts
 
     def _peek(self, offset=0):
         index = self.position + offset

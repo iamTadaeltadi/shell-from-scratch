@@ -33,6 +33,8 @@ class Redirector:
         elif operator in (">&", "<&"):
             self._duplicate((1 if operator == ">&" else 0) if fd is None else fd, target)
         elif operator == "<<<":
+            self._here_string(0 if fd is None else fd, target + "\n")
+        elif operator in ("<<", "<<-"):
             self._here_string(0 if fd is None else fd, target)
 
     def restore(self):
@@ -83,7 +85,7 @@ class Redirector:
 
     def _here_string(self, fd, text):
         with tempfile.TemporaryFile() as handle:
-            handle.write((text + "\n").encode("utf-8", "surrogateescape"))
+            handle.write(text.encode("utf-8", "surrogateescape"))
             handle.flush()
             handle.seek(0)
             self._replace(fd, handle.fileno())
