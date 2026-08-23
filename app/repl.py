@@ -39,6 +39,9 @@ class Repl:
             except ExitShell as request:
                 shell.status = request.status
                 break
+            except KeyboardInterrupt:
+                err("\n")
+                shell.status = 130
         return shell.status
 
     def _read_command(self):

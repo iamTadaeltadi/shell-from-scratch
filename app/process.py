@@ -31,10 +31,17 @@ def fork_child(action):
 
 
 def wait_for(pid):
+    interrupted = False
     while True:
         try:
-            return exit_code(os.waitpid(pid, 0)[1])
-        except (InterruptedError, KeyboardInterrupt):
+            status = exit_code(os.waitpid(pid, 0)[1])
+            break
+        except InterruptedError:
             continue
+        except KeyboardInterrupt:
+            interrupted = True
         except ChildProcessError:
             return 127
+    if interrupted and status == 128 + signal.SIGINT:
+        raise KeyboardInterrupt
+    return status

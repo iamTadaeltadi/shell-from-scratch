@@ -77,6 +77,8 @@ def main(argv=None):
         return dispatch(shell, list(sys.argv[1:] if argv is None else argv))
     except ExitShell as request:
         return request.status
+    except KeyboardInterrupt:
+        return 130
 
 
 if __name__ == "__main__":

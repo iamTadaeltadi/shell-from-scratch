@@ -73,3 +73,25 @@ class CompletenessTests(ShellCase):
         self.assertTrue(is_complete("echo a ) b"))
         self.assertFalse(is_complete("echo 'a"))
         self.assertFalse(is_complete("echo a &&"))
+
+
+class InterruptTests(ShellCase):
+    def test_interrupted_command_returns_to_the_prompt(self):
+        import os
+        import signal
+
+        self.shell.set("PARENT", str(os.getpid()))
+        script = Script("sh -c 'kill -INT $PARENT; kill -INT $$; sleep 5'", "echo status $?")
+        with captured() as result:
+            status = Repl(self.shell, script).run()
+        self.assertEqual(result.out, "status 130\n")
+        self.assertEqual(signal.getsignal(signal.SIGINT), signal.default_int_handler)
+
+    def test_interrupt_stops_a_shell_loop(self):
+        import os
+
+        self.shell.set("PARENT", str(os.getpid()))
+        script = Script("n=0; while true; do n=$((n + 1)); [ $n -eq 3 ] && kill -INT $PARENT; done", "echo stopped at $n")
+        with captured() as result:
+            Repl(self.shell, script).run()
+        self.assertEqual(result.out, "stopped at 3\n")
