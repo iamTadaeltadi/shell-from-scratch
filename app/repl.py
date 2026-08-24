@@ -1,4 +1,4 @@
-from app.errors import ExitShell, IncompleteInput, ShellSyntaxError
+from app.errors import ExitShell, IncompleteInput, ShellError, ShellSyntaxError
 from app.output import err, out
 from app.parser import parse
 
@@ -33,6 +33,14 @@ class Repl:
             except KeyboardInterrupt:
                 out("\n")
                 continue
+            try:
+                source, changed = shell.history.expand(source)
+            except ShellError as error:
+                err(error.message + "\n")
+                shell.status = 1
+                continue
+            if changed:
+                out(source + "\n")
             shell.history.add(source)
             try:
                 shell.run(source)
