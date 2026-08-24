@@ -1,9 +1,7 @@
 from app.errors import ExitShell, IncompleteInput, ShellError, ShellSyntaxError
 from app.output import err, out
 from app.parser import parse
-
-PRIMARY_PROMPT = "$ "
-CONTINUATION_PROMPT = "> "
+from app.prompt import continuation, primary
 
 
 def is_complete(source):
@@ -53,10 +51,10 @@ class Repl:
         return shell.status
 
     def _read_command(self):
-        source = self.read(PRIMARY_PROMPT)
+        source = self.read(primary(self.shell))
         while not is_complete(source):
             try:
-                source += "\n" + self.read(CONTINUATION_PROMPT)
+                source += "\n" + self.read(continuation(self.shell))
             except EOFError:
                 break
         return source
