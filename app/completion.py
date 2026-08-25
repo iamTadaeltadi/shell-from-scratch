@@ -14,6 +14,8 @@ class Completer:
         self.matches = []
 
     def candidates(self, line, begin, text):
+        if text.startswith("$") and "/" not in text:
+            return self._variables(text)
         before = line[:begin].rstrip()
         if "/" not in text and (not before or before[-1] in COMMAND_BREAKS):
             return self._commands(text)
@@ -31,6 +33,12 @@ class Completer:
             readline.parse_and_bind("bind ^I rl_complete")
         else:
             readline.parse_and_bind("tab: complete")
+
+    def _variables(self, text):
+        braced = text.startswith("${")
+        prefix = text[2 if braced else 1 :]
+        names = sorted(name for name in self.shell.variables if name.startswith(prefix))
+        return ["${%s}" % name if braced else "$" + name for name in names]
 
     def _commands(self, text):
         names = set(BUILTINS) | set(list_programs(self.shell.get("PATH", "")))

@@ -81,3 +81,29 @@ class PathCompletionTests(CompletionCase):
         self.completer.matches = ["a ", "b "]
         self.assertEqual(self.completer.complete("", 1), "b ")
         self.assertIsNone(self.completer.complete("", 2))
+
+
+class VariableCompletionTests(CompletionCase):
+    def setUp(self):
+        super().setUp()
+        self.shell.variables = {"HOME": self.root, "HOST": "box", "PATH": self.path("bin"), "USER": "ada"}
+
+    def test_dollar_prefix(self):
+        self.assertEqual(self.complete("echo $HO"), ["$HOME", "$HOST"])
+        self.assertEqual(self.complete("echo $U"), ["$USER"])
+
+    def test_all_variables(self):
+        self.assertEqual(self.complete("echo $"), ["$HOME", "$HOST", "$PATH", "$USER"])
+
+    def test_braced_form(self):
+        self.assertEqual(self.complete("echo ${HO"), ["${HOME}", "${HOST}"])
+
+    def test_at_command_position(self):
+        self.assertEqual(self.complete("$PA"), ["$PATH"])
+
+    def test_no_match(self):
+        self.assertEqual(self.complete("echo $ZZZ"), [])
+
+    def test_variable_followed_by_a_path_completes_files(self):
+        self.write_file("notes.txt", "")
+        self.assertEqual(self.complete("cat $HOME/no"), [])
