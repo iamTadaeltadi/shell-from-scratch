@@ -87,3 +87,38 @@ class ArgumentTests(ShellProcessCase):
         self.write_file("lib.sh", 'echo "lib:$1:$#"\n')
         self.write_file("main.sh", 'source ./lib.sh x y\necho "main:$1:$#"\nsource ./lib.sh\n')
         self.assertEqual(self.run_main("main.sh", "outer").stdout, "lib:x:2\nmain:outer:1\nlib:outer:1\n")
+
+
+class StartupFileTests(ShellProcessCase):
+    def test_startup_file_runs_before_the_first_prompt(self):
+        self.write_file(".shellrc", "GREETING=configured\nalias hi='echo hi from alias'\ngreet() { echo function $1; }\n")
+        self.assertEqual(self.lines("echo $GREETING", "hi", "greet works"), ["configured", "hi from alias", "function works"])
+
+    def test_startup_file_can_set_the_prompt(self):
+        self.write_file(".shellrc", "PS1='ready> '\n")
+        self.assertEqual(self.run_shell("echo a").stdout, "ready> a\nready> ")
+
+    def test_not_loaded_for_scripts_or_command_strings(self):
+        self.write_file(".shellrc", "echo loaded\n")
+        self.assertEqual(self.run_main("-c", "echo only").stdout, "only\n")
+        self.assertEqual(self.run_main(stdin="echo only\n").stdout, "only\n")
+
+    def test_norc_skips_it(self):
+        self.write_file(".shellrc", "echo loaded\n")
+        result = self.run_main("--norc", "-i", stdin="echo typed\n")
+        self.assertEqual(result.stdout.replace("$ ", ""), "typed\n")
+
+    def test_rcfile_chooses_another_file(self):
+        self.write_file(".shellrc", "echo default\n")
+        self.write_file("other.rc", "echo other\n")
+        result = self.run_main("--rcfile", "other.rc", "-i", stdin="")
+        self.assertEqual(result.stdout.replace("$ ", ""), "other\n")
+
+    def test_errors_in_the_file_do_not_stop_the_shell(self):
+        self.write_file(".shellrc", "echo a ) b\nnosuchprogram\necho survived\n")
+        self.assertIn("survived", self.lines("echo typed"))
+        self.assertIn("typed", self.lines("echo typed"))
+
+    def test_exit_in_the_file_ends_the_shell(self):
+        self.write_file(".shellrc", "exit 9\n")
+        self.assertEqual(self.run_shell("echo never").returncode, 9)

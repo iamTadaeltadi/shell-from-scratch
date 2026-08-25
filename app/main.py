@@ -8,10 +8,22 @@ from app.output import err
 from app.repl import Repl, run_stream
 from app.shell import Shell
 
+STARTUP_FILE = ".shellrc"
 
-def interactive_session(shell):
+
+def load_startup_file(shell, path):
+    if path is None:
+        home = shell.get("HOME")
+        path = os.path.join(home, STARTUP_FILE) if home else None
+    if path and os.path.isfile(path):
+        run_script(shell, path, shell.positional, rename=False)
+
+
+def interactive_session(shell, startup=None, load_startup=True):
     shell.interactive = True
     Completer(shell).install()
+    if load_startup:
+        load_startup_file(shell, startup)
     history_file = shell.get("HISTFILE")
     if history_file and os.path.isfile(history_file):
         shell.history.load(history_file)
@@ -39,13 +51,14 @@ def read_stdin_line():
     return b"".join(chunks).decode("utf-8", "surrogateescape")
 
 
-def run_script(shell, path, arguments):
+def run_script(shell, path, arguments, rename=True):
     try:
         handle = open(path, encoding="utf-8", errors="surrogateescape")
     except OSError as error:
         err("%s: %s: %s\n" % (shell.name, path, error.strerror))
         return 127
-    shell.name = path
+    if rename:
+        shell.name = path
     shell.positional = list(arguments)
     with handle:
         return run_stream(shell, handle.readline)
@@ -53,9 +66,19 @@ def run_script(shell, path, arguments):
 
 def dispatch(shell, argv):
     interactive = sys.stdin.isatty()
-    if argv and argv[0] == "-i":
-        interactive = True
-        argv = argv[1:]
+    startup = None
+    load_startup = True
+    while argv and argv[0] in ("-i", "--norc", "--rcfile"):
+        option = argv.pop(0)
+        if option == "-i":
+            interactive = True
+        elif option == "--norc":
+            load_startup = False
+        elif not argv:
+            err("%s: --rcfile: option requires an argument\n" % shell.name)
+            return 2
+        else:
+            startup = argv.pop(0)
     if argv and argv[0] == "-c":
         if len(argv) < 2:
             err("%s: -c: option requires an argument\n" % shell.name)
@@ -67,7 +90,7 @@ def dispatch(shell, argv):
     if argv:
         return run_script(shell, argv[0], argv[1:])
     if interactive:
-        return interactive_session(shell)
+        return interactive_session(shell, startup, load_startup)
     return run_stream(shell, read_stdin_line)
 
 
