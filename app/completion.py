@@ -1,6 +1,7 @@
 import os
 import readline
 
+from app.builtins.info import KEYWORDS
 from app.builtins.registry import BUILTINS
 from app.expand import expand_tilde
 from app.paths import list_programs
@@ -41,7 +42,9 @@ class Completer:
         return ["${%s}" % name if braced else "$" + name for name in names]
 
     def _commands(self, text):
-        names = set(BUILTINS) | set(list_programs(self.shell.get("PATH", "")))
+        shell = self.shell
+        names = set(BUILTINS) | set(shell.aliases) | set(shell.functions) | set(KEYWORDS)
+        names.update(list_programs(shell.get("PATH", "")))
         return [name + " " for name in sorted(names) if name.startswith(text)]
 
     def _paths(self, text):

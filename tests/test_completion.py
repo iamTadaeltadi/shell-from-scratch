@@ -107,3 +107,14 @@ class VariableCompletionTests(CompletionCase):
     def test_variable_followed_by_a_path_completes_files(self):
         self.write_file("notes.txt", "")
         self.assertEqual(self.complete("cat $HOME/no"), [])
+
+
+class NameCompletionTests(CompletionCase):
+    def test_aliases_and_functions(self):
+        self.shell.aliases["gst"] = "git status"
+        self.sh("greeting() { echo hi; }")
+        self.assertEqual(self.complete("g"), ["greet ", "greeting ", "grepper ", "gst "])
+
+    def test_keywords(self):
+        self.assertEqual(self.complete("whi"), ["while "])
+        self.assertEqual(self.complete("fo"), ["for "])
