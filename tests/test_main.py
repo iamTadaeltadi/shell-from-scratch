@@ -122,3 +122,15 @@ class StartupFileTests(ShellProcessCase):
     def test_exit_in_the_file_ends_the_shell(self):
         self.write_file(".shellrc", "exit 9\n")
         self.assertEqual(self.run_shell("echo never").returncode, 9)
+
+
+class StartupVariableTests(ShellProcessCase):
+    def test_level_and_directory_are_exported(self):
+        result = self.run_main("-c", "printenv SHLVL; printenv PWD", env={"SHLVL": "4"})
+        self.assertEqual(result.stdout, "5\n%s\n" % self.cwd)
+
+    def test_nested_shells_count_up(self):
+        import sys
+
+        command = "%s -m app.main -c 'echo $SHLVL'" % sys.executable
+        self.assertEqual(self.run_main("-c", command, env={"SHLVL": "1"}).stdout, "3\n")

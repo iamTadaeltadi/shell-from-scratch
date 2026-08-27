@@ -52,3 +52,42 @@ class VariableTests(unittest.TestCase):
 
         self.shell.set("SHELL_FROM_SCRATCH_TEST", "1")
         self.assertNotIn("SHELL_FROM_SCRATCH_TEST", os.environ)
+
+
+class DynamicVariableTests(unittest.TestCase):
+    def setUp(self):
+        self.shell = Shell({})
+
+    def test_random_changes_and_stays_in_range(self):
+        values = {int(self.shell.get("RANDOM")) for _ in range(50)}
+        self.assertGreater(len(values), 10)
+        self.assertTrue(all(0 <= value < 32768 for value in values))
+
+    def test_seconds_counts_from_startup(self):
+        self.assertEqual(self.shell.get("SECONDS"), "0")
+        self.shell.started -= 75
+        self.assertEqual(self.shell.get("SECONDS"), "75")
+
+    def test_assignment_overrides_the_dynamic_value(self):
+        self.shell.set("RANDOM", "fixed")
+        self.assertEqual(self.shell.get("RANDOM"), "fixed")
+
+    def test_expansion_sees_dynamic_values(self):
+        from app.expand import Expander
+        from app.lexer import text_parts
+        from app.nodes import Word
+
+        expander = Expander(self.shell)
+        self.assertRegex(expander.single(Word(text_parts("$RANDOM-${SECONDS}"))), r"^\d+-0$")
+        self.assertEqual(expander.single(Word(text_parts("${RANDOM:+set}"))), "set")
+
+    def test_prepare_sets_startup_variables(self):
+        import os
+
+        shell = Shell({"SHLVL": "2"})
+        shell.prepare()
+        self.assertEqual(shell.environment(), {"SHLVL": "3", "PWD": os.getcwd()})
+        self.assertEqual(shell.get("PPID"), str(os.getppid()))
+        fresh = Shell({"SHLVL": "junk"})
+        fresh.prepare()
+        self.assertEqual(fresh.get("SHLVL"), "1")

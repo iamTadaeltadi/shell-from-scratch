@@ -337,7 +337,7 @@ class Expander:
             return shell.last_background is not None
         if name.isdigit():
             return int(name) <= len(shell.positional)
-        return name in SPECIAL or name in shell.variables
+        return name in SPECIAL or shell.get(name) is not None
 
     def plain(self, name):
         return flatten(self.parameter(name))
@@ -384,8 +384,10 @@ class Expander:
                 return shell.name
             if number <= len(shell.positional):
                 return shell.positional[number - 1]
-        elif name in shell.variables:
-            return shell.variables[name]
+        else:
+            value = shell.get(name)
+            if value is not None:
+                return value
         if "u" in shell.options:
             raise ShellError("%s: unbound variable" % name)
         return ""

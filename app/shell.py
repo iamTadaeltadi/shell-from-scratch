@@ -1,5 +1,7 @@
 import os
+import random
 import re
+import time
 
 from app.history import History
 from app.jobs import JobTable
@@ -19,6 +21,7 @@ class Shell:
         self.variables = dict(environ)
         self.exported = set(environ)
         self.status = 0
+        self.started = time.monotonic()
         self._executor = None
         self.aliases = {}
         self.options = set()
@@ -35,7 +38,19 @@ class Shell:
         self.jobs = JobTable()
 
     def get(self, name, default=None):
-        return self.variables.get(name, default)
+        if name in self.variables:
+            return self.variables[name]
+        if name == "RANDOM":
+            return str(random.randrange(32768))
+        if name == "SECONDS":
+            return str(int(time.monotonic() - self.started))
+        return default
+
+    def prepare(self):
+        self.export("PWD", os.getcwd())
+        level = self.variables.get("SHLVL", "0")
+        self.export("SHLVL", str(int(level) + 1 if level.isdigit() else 1))
+        self.set("PPID", str(os.getppid()))
 
     def set(self, name, value):
         self.variables[name] = value

@@ -96,6 +96,7 @@ def dispatch(shell, argv):
 
 def main(argv=None):
     shell = Shell()
+    shell.prepare()
     try:
         return dispatch(shell, list(sys.argv[1:] if argv is None else argv))
     except ExitShell as request:
