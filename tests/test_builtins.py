@@ -136,3 +136,29 @@ class TruthTests(ShellCase):
     def test_colon_still_expands_its_arguments(self):
         self.sh(": ${FILLED:=default}")
         self.assertEqual(self.shell.get("FILLED"), "default")
+
+
+class HelpTests(ShellCase):
+    def test_every_builtin_has_a_summary(self):
+        from app.builtins import BUILTINS
+        from app.builtins.info import SUMMARIES
+
+        self.assertEqual(sorted(BUILTINS), sorted(SUMMARIES))
+
+    def test_summaries_start_with_the_command_name(self):
+        from app.builtins.info import SUMMARIES
+
+        for name, summary in SUMMARIES.items():
+            with self.subTest(name=name):
+                self.assertTrue(summary == name or summary.startswith(name + " "))
+
+    def test_listing(self):
+        status, output, _ = self.call("help")
+        lines = output.splitlines()
+        self.assertEqual((status, lines[0]), (0, "Shell builtin commands:"))
+        self.assertIn("  cd [directory | -]", lines)
+        self.assertEqual(lines[1:], sorted(lines[1:]))
+
+    def test_single_topics(self):
+        self.assertEqual(self.call("help", "cd", "pwd"), (0, "cd: cd [directory | -]\npwd: pwd\n", ""))
+        self.assertEqual(self.call("help", "nope"), (1, "", "help: no help topics match `nope'\n"))
