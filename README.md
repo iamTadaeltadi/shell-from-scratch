@@ -77,3 +77,56 @@ greet() { local who=${1:-world}; echo "hello $who"; return 0; }
 - Prompt from `PS1` and `PS2` with `\u`, `\h`, `\w`, `\W`, `\$`, `\t`, `\j`, `\!` and colour escapes
 - Startup file `~/.shellrc`
 - Job notifications, and Ctrl-C returns to the prompt
+
+
+## Project layout
+
+```
+app/
+  main.py          command line, interactive session, scripts
+  repl.py          read-eval loop and line-by-line script runner
+  lexer.py         source text to tokens (quotes, operators, here-documents)
+  parser.py        tokens to a syntax tree
+  nodes.py         syntax tree node types
+  expand.py        tilde, parameter, command and arithmetic expansion, splitting, patterns
+  braces.py        brace expansion
+  arithmetic.py    integer expression evaluator
+  executor.py      runs the tree: processes, pipelines, control flow, functions
+  redirect.py      file descriptor redirections
+  process.py       fork and wait helpers
+  jobs.py          background job table
+  history.py       history list, files and `!` recall
+  completion.py    tab completion
+  prompt.py        prompt escapes
+  shell.py         shell state: variables, aliases, functions, options
+  builtins/        one module per group of builtin commands
+tests/             unit tests for each module and end-to-end tests
+```
+
+## How it works
+
+1. The lexer turns a line into words and operators. Each word keeps its parts and
+   whether a part was quoted, so later steps know what may be expanded or split.
+2. The parser builds a tree of commands, pipelines, lists and compound commands.
+   Unfinished input raises a dedicated error, which the prompt uses to ask for more lines.
+3. The executor walks the tree. Words are expanded just before a command runs.
+   Builtins and functions run inside the shell; other commands are forked and executed.
+   Pipeline stages, background jobs, subshells and command substitutions run in forked children.
+4. Redirections are applied on real file descriptors and restored afterwards,
+   so builtins and external programs behave the same way.
+
+## Tests
+
+```sh
+python3 -m unittest discover -s tests -t .
+```
+
+The suite has about 800 tests. Most run the interpreter in-process and capture
+its real file descriptors; a smaller set starts the shell as a separate process.
+
+## Limitations
+
+- No job suspension with Ctrl-Z and no `bg`
+- No arrays, `[[ ]]`, `(( ))`, `select`, `trap` or `exec`
+- `set -o` long option names are not supported
+- Runs on macOS and Linux only
