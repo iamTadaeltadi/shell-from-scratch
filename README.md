@@ -9,11 +9,15 @@ parser and executor that can run real scripts.
 Python 3.11 or newer is required.
 
 ```sh
-./your_program.sh                  # interactive prompt
-./your_program.sh script.sh a b    # run a script with arguments
-./your_program.sh -c 'echo hi'     # run one command string
-echo 'echo hi' | ./your_program.sh # read commands from standard input
+./your_program.sh
+./your_program.sh script.sh a b
+./your_program.sh -c 'echo hi'
+echo 'echo hi' | ./your_program.sh
 ```
+
+With no arguments it starts an interactive prompt. A file name runs that script
+with the remaining arguments, `-c` runs one command string, and piped input is
+read as a script.
 
 Options: `-i` forces interactive mode, `--norc` skips the startup file and
 `--rcfile FILE` loads another one.
